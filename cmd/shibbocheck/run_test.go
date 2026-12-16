@@ -231,3 +231,26 @@ func TestUpdateSucceeds(t *testing.T) {
 		t.Errorf("want downloaded provenance, got %q", stderr)
 	}
 }
+
+func TestLocalOpenAdminEndpoints(t *testing.T) {
+	home := testidp.Home(t, "idp.encryption.config = shibboleth.EncryptionConfiguration.GCM\nidp.loghistory = 7\n")
+	testidp.DefaultPair(t, home)
+	testidp.Write(t, home, "conf/access-control.xml", []byte(`<beans xmlns="http://www.springframework.org/schema/beans"
+    xmlns:util="http://www.springframework.org/schema/util" xmlns:p="http://www.springframework.org/schema/p">
+  <util:map id="shibboleth.AccessControlPolicies">
+    <entry key="AccessByIPAddress">
+      <bean parent="shibboleth.IPRangeAccessControl" p:allowedRanges="#{ {'0.0.0.0/0'} }"/>
+    </entry>
+  </util:map>
+</beans>`), 0o644)
+	out := filepath.Join(t.TempDir(), "out.tsv")
+
+	code, stdout, stderr := runArgs("local", "--idp-home", home, "--tsv", out)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.Contains(string(data), "LOCAL-ACL-001\tlocal\thigh") {
+		t.Errorf("TSV lacks LOCAL-ACL-001:\n%s", data)
+	}
+}
