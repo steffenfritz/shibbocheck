@@ -55,8 +55,16 @@ Key and certificate paths are read from `conf/idp.properties`, the files in `idp
 | LOCAL-ENC-003 | info | Per-SP AES-CBC exception in `relying-party.xml` or via an `Algorithm` metadata filter (lists the SPs or tags) |
 | LOCAL-ENC-004 | medium | `Algorithm` metadata filter before the `SignatureValidation` filter |
 | LOCAL-ENC-005 | info | Custom `idp.encryption.config` not evaluated |
+| LOCAL-META-001 | high | Remote (HTTP) metadata loaded without `SignatureValidation` filter |
+| LOCAL-META-002 | info | Local metadata file without `SignatureValidation` filter |
+| LOCAL-META-003 | medium | `SignatureValidation` with `requireSignedRoot="false"` |
+| LOCAL-META-004 | high | Metadata signing certificate file missing |
+| LOCAL-META-005 | high | DFN-AAI metadata validated with an outdated or wrong certificate |
+| LOCAL-META-006 | info | No DFN-AAI metadata source configured |
 
 Log levels are resolved from `conf/logback.xml` like logback does: it loads only `conf/idp.properties`, so `idp.loglevel.*` set in other property files has no effect on logging.
+
+LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI metadata signing certificate built into shibbocheck (`6E:FE:08:72:…:3A:A1`, valid 2026-01-27 to 2031-01-26, see https://doku.tid.dfn.de/de:metadata). If DFN rotates the certificate before shibbocheck is updated, this rule reports a false positive; compare the fingerprint on the DFN page.
 
 ## Exit codes
 

@@ -163,3 +163,24 @@ func TestLocalDebugLogging(t *testing.T) {
 		t.Errorf("TSV lacks LOCAL-LOG-001:\n%s", data)
 	}
 }
+
+func TestLocalUnsignedMetadata(t *testing.T) {
+	home := testidp.Home(t, "idp.encryption.config = shibboleth.EncryptionConfiguration.GCM\nidp.loghistory = 7\n")
+	testidp.DefaultPair(t, home)
+	testidp.Write(t, home, "conf/metadata-providers.xml", []byte(`<MetadataProvider id="ShibbolethMetadata" xsi:type="ChainingMetadataProvider"
+    xmlns="urn:mace:shibboleth:2.0:metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <MetadataProvider id="dfn_aai" xsi:type="FileBackedHTTPMetadataProvider"
+      backingFile="%{idp.home}/metadata/dfn-aai-sp-metadata.xml"
+      metadataURL="http://www.aai.dfn.de/metadata/dfn-aai-sp-metadata.xml"/>
+</MetadataProvider>`), 0o644)
+	out := filepath.Join(t.TempDir(), "out.tsv")
+
+	code, stdout, stderr := runArgs("local", "--idp-home", home, "--tsv", out)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.Contains(string(data), "LOCAL-META-001\tlocal\thigh") {
+		t.Errorf("TSV lacks LOCAL-META-001:\n%s", data)
+	}
+}
