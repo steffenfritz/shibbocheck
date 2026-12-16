@@ -1,0 +1,44 @@
+name: release-data
+
+# Refreshes the embedded Shibboleth version data and opens a PR when it changed.
+# PRs created with GITHUB_TOKEN do not start other workflows: close and reopen
+# the PR to run the required checks.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the PR branch (commits are created and signed via the API)
+      pull-requests: write # open or update the PR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Regenerate release data
+        run: go generate ./internal/releasedata
+      - name: Drop date-only changes
+        run: |
+          if git diff --quiet -- internal/releasedata/data/idp-versions.properties internal/releasedata/data/plugins.properties; then
+            git checkout -- internal/releasedata/data/fetched.txt
+          fi
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          sign-commits: true
+          branch: chore/release-data
+          delete-branch: true
+          add-paths: internal/releasedata/data/*
+          commit-message: Update embedded Shibboleth release data
+          title: Update embedded Shibboleth release data
+          body: |
+            Automated refresh of `internal/releasedata/data` from https://shibboleth.net/downloads/identity-provider/plugins/ (`go generate ./internal/releasedata`).
+
+            This PR was created with `GITHUB_TOKEN`, so the required checks do not start on their own. **Close and reopen this PR** to run them.

@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/steffenfritz/shibbocheck/internal/checks"
 	"github.com/steffenfritz/shibbocheck/internal/finding"
+	"github.com/steffenfritz/shibbocheck/internal/releasedata"
 	"github.com/steffenfritz/shibbocheck/internal/testidp"
 )
 
@@ -182,5 +185,49 @@ func TestLocalUnsignedMetadata(t *testing.T) {
 	data, _ := os.ReadFile(out)
 	if !strings.Contains(string(data), "LOCAL-META-001\tlocal\thigh") {
 		t.Errorf("TSV lacks LOCAL-META-001:\n%s", data)
+	}
+}
+
+func TestReleaseProvenanceAndUpdateFallback(t *testing.T) {
+	withChecks(t, nil, nil)
+	home := testidp.Home(t, "")
+
+	code, _, stderr := runArgs("local", "--idp-home", home)
+	if code != 0 || !strings.Contains(stderr, "release data: embedded, fetched ") {
+		t.Errorf("code %d, stderr %q", code, stderr)
+	}
+
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) }))
+	defer srv.Close()
+	oldURL, oldClient := releasedata.BaseURL, releaseClient
+	releasedata.BaseURL, releaseClient = srv.URL+"/", srv.Client()
+	defer func() { releasedata.BaseURL, releaseClient = oldURL, oldClient }()
+
+	code, _, stderr = runArgs("local", "--idp-home", home, "--update")
+	if code != 0 {
+		t.Errorf("a failed --update must not change the exit code, got %d", code)
+	}
+	if !strings.Contains(stderr, "warning: --update failed") || !strings.Contains(stderr, "release data: embedded") {
+		t.Errorf("want fallback warning and embedded provenance, got %q", stderr)
+	}
+}
+
+func TestUpdateSucceeds(t *testing.T) {
+	withChecks(t, nil, nil)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, releasedata.IdPFile) {
+			w.Write([]byte("net.shibboleth.idp.versions = 5.3.0\n"))
+			return
+		}
+		w.Write([]byte("x.versions = 1.0\n"))
+	}))
+	defer srv.Close()
+	oldURL, oldClient := releasedata.BaseURL, releaseClient
+	releasedata.BaseURL, releaseClient = srv.URL+"/", srv.Client()
+	defer func() { releasedata.BaseURL, releaseClient = oldURL, oldClient }()
+
+	_, _, stderr := runArgs("local", "--idp-home", testidp.Home(t, ""), "--update")
+	if !strings.Contains(stderr, "release data: "+srv.URL+"/") || strings.Contains(stderr, "warning") {
+		t.Errorf("want downloaded provenance, got %q", stderr)
 	}
 }
