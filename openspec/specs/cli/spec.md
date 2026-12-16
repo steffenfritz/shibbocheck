@@ -7,7 +7,7 @@ Defines how operators invoke shibbocheck: the local and remote modes, their argu
 ## Requirements
 
 ### Requirement: Local mode
-The tool SHALL provide a `local` subcommand that takes the IdP installation directory via `--idp-home` and runs all registered local checks against it.
+The tool SHALL provide a `local` subcommand that takes the IdP installation directory via `--idp-home` and runs all registered local checks against it. With `--update`, it SHALL refresh the Shibboleth release data before running the checks.
 
 #### Scenario: Valid IdP home
 - **WHEN** the user runs `shibbocheck local --idp-home /opt/shibboleth-idp` and the directory exists
@@ -20,6 +20,10 @@ The tool SHALL provide a `local` subcommand that takes the IdP installation dire
 #### Scenario: IdP home does not exist
 - **WHEN** the user passes an `--idp-home` path that does not exist or is not a directory
 - **THEN** the tool prints an error naming the path to stderr and exits with code 2
+
+#### Scenario: Update requested
+- **WHEN** the user runs `shibbocheck local --idp-home /opt/shibboleth-idp --update`
+- **THEN** the tool fetches current release data before running the checks
 
 ### Requirement: Remote mode
 The tool SHALL provide a `remote` subcommand that takes the IdP base URL via `--url` and runs all registered remote checks against it. Only `https` URLs SHALL be accepted.
