@@ -4,7 +4,7 @@
 
 shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabilities, measured against the DFN-AAI setup.
 
-> Status: early development. Local checks for file permissions, certificates, logging and assertion encryption are implemented; remote checks are not yet.
+> Status: early development. Local checks for IdP and plugin versions, file permissions, certificates, logging, assertion encryption and metadata signatures are implemented; remote checks are not yet.
 
 ## Build
 
@@ -17,13 +17,14 @@ Standard library only. Builds for Linux, FreeBSD and Windows.
 ## Usage
 
 ```
-shibbocheck local  --idp-home /opt/shibboleth-idp [--tsv out.tsv]
+shibbocheck local  --idp-home /opt/shibboleth-idp [--tsv out.tsv] [--update]
 shibbocheck remote --url https://idp.example.org  [--tsv out.tsv]
 ```
 
 - `local` checks the IdP installation on this machine.
 - `remote` checks the IdP over the network. Only `https` URLs are accepted.
 - `--tsv <file>` also writes all findings to a TSV file. An existing file is overwritten.
+- `--update` (local) fetches current Shibboleth version data before checking. Without it, the data embedded in the binary is used and no network access happens.
 
 Run `local` as root or as the user the IdP runs as. Otherwise the private keys cannot be read, and the run ends with exit code 2 instead of silently skipping them.
 
@@ -33,6 +34,14 @@ Key and certificate paths are read from `conf/idp.properties`, the files in `idp
 
 | Rule | Severity | Finding |
 |------|----------|---------|
+| LOCAL-VER-001 | critical | IdP major version below 5 (end of life) |
+| LOCAL-VER-002 | high | IdP v5 older than the current release |
+| LOCAL-VER-003 | info | IdP version not in the release data |
+| LOCAL-VER-004 | info | Embedded release data older than 30 days |
+| LOCAL-PLUG-001 | high | Plugin version marked `Secadv` or `Withdrawn` by Shibboleth |
+| LOCAL-PLUG-002 | low | Plugin out of date |
+| LOCAL-PLUG-003 | medium | Plugin does not support the installed IdP version |
+| LOCAL-PLUG-004 | info | Plugin not in Shibboleth's plugin index (e.g. third party) |
 | LOCAL-PERM-001 | high | Private key, `credentials/` file or `credentials.xml` with a key password is readable by others |
 | LOCAL-PERM-002 | high | Such a file or `credentials/` is writable by group or others |
 | LOCAL-PERM-003 | info | Private key differs from the DFN example `root:ssl-cert 0640` |
@@ -65,6 +74,14 @@ Key and certificate paths are read from `conf/idp.properties`, the files in `idp
 Log levels are resolved from `conf/logback.xml` like logback does: it loads only `conf/idp.properties`, so `idp.loglevel.*` set in other property files has no effect on logging.
 
 LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI metadata signing certificate built into shibbocheck (`6E:FE:08:72:…:3A:A1`, valid 2026-01-27 to 2031-01-26, see https://doku.tid.dfn.de/de:metadata). If DFN rotates the certificate before shibbocheck is updated, this rule reports a false positive; compare the fingerprint on the DFN page.
+
+## Release data
+
+The version checks use Shibboleth's own published data, the same files `bin/plugin.sh` uses: `idp-versions.properties` and `plugins.properties` from https://shibboleth.net/downloads/identity-provider/plugins/. The installed IdP version is read from `dist/idp.installed.version` (fallback: `dist/webapp/WEB-INF/lib/idp-core-<version>.jar`), plugin versions from the jar manifests in `dist/plugin-webapp/WEB-INF/lib`.
+
+- A snapshot is embedded in the binary. Every local run prints the source and date of the data used to stderr, e.g. `release data: embedded, fetched 2026-12-16`.
+- `--update` downloads the files over HTTPS (size-limited and validated). If that fails, shibbocheck warns and uses the snapshot.
+- Maintainers refresh the snapshot with `go generate ./internal/releasedata`. A weekly workflow does this and opens a PR when the data changed; close and reopen that PR to start the required checks.
 
 ## Exit codes
 

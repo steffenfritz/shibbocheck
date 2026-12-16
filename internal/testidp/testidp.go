@@ -120,12 +120,14 @@ func randomBytes(n int) ([]byte, error) {
 }
 
 // Home creates an IdP home with conf/idp.properties (props appended), the
-// shipped conf/logback.xml and a credentials/ directory, and returns its path.
+// shipped conf/logback.xml, dist/idp.installed.version (5.3.0) and a
+// credentials/ directory, and returns its path.
 func Home(t *testing.T, props string) string {
 	t.Helper()
 	home := t.TempDir()
 	Write(t, home, "conf/idp.properties", []byte("idp.searchForProperties = true\n"+props), 0o644)
 	Write(t, home, "conf/logback.xml", []byte(ShippedLogback), 0o644)
+	Write(t, home, "dist/idp.installed.version", []byte("idp.installed.version = 5.3.0\n"), 0o644)
 	if err := os.MkdirAll(filepath.Join(home, "credentials"), 0o750); err != nil {
 		t.Fatal(err)
 	}
