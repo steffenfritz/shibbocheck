@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steffenfritz/shibbocheck/internal/checks"
 	"github.com/steffenfritz/shibbocheck/internal/finding"
+	"github.com/steffenfritz/shibbocheck/internal/testidp"
 )
 
 func runArgs(args ...string) (code int, stdout, stderr string) {
@@ -126,5 +128,23 @@ func TestTSVWriteFailure(t *testing.T) {
 	code, _, stderr := runArgs("local", "--idp-home", dir, "--tsv", filepath.Join(dir, "missing", "out.tsv"))
 	if code != 2 || !strings.Contains(stderr, "TSV") {
 		t.Errorf("code %d, stderr %q", code, stderr)
+	}
+}
+
+func TestLocalWithRealChecks(t *testing.T) {
+	home := testidp.Home(t, "")
+	testidp.DefaultPair(t, home)
+	expired := testidp.CertPEM(t, testidp.CertOpts{Key: testidp.RSA3072(),
+		NotBefore: time.Now().Add(-400 * 24 * time.Hour), NotAfter: time.Now().Add(-24 * time.Hour)})
+	testidp.Write(t, home, "credentials/idp-encryption.crt", expired, 0o644)
+	out := filepath.Join(t.TempDir(), "out.tsv")
+
+	code, stdout, stderr := runArgs("local", "--idp-home", home, "--tsv", out)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.Contains(string(data), "LOCAL-CERT-002\tlocal\tcritical") {
+		t.Errorf("TSV lacks the expired-certificate finding:\n%s", data)
 	}
 }
