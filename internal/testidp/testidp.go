@@ -119,12 +119,13 @@ func randomBytes(n int) ([]byte, error) {
 	return b, err
 }
 
-// Home creates an IdP home with conf/idp.properties (props appended after the
-// IdP 5 defaults) and a credentials/ directory, and returns its path.
+// Home creates an IdP home with conf/idp.properties (props appended), the
+// shipped conf/logback.xml and a credentials/ directory, and returns its path.
 func Home(t *testing.T, props string) string {
 	t.Helper()
 	home := t.TempDir()
 	Write(t, home, "conf/idp.properties", []byte("idp.searchForProperties = true\n"+props), 0o644)
+	Write(t, home, "conf/logback.xml", []byte(ShippedLogback), 0o644)
 	if err := os.MkdirAll(filepath.Join(home, "credentials"), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -158,3 +159,26 @@ func DefaultPair(t *testing.T, home string) {
 		Write(t, home, "credentials/"+n+".key", key, 0o600)
 	}
 }
+
+// ShippedLogback is a trimmed excerpt of the IdP 5.3.0 conf/logback.xml structure.
+const ShippedLogback = `<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <variable file="${idp.home}/conf/idp.properties" />
+    <variable name="idp.logfiles" value="${idp.logfiles:-${idp.home}/logs}" />
+    <variable name="idp.loghistory" value="${idp.loghistory:-180}" />
+    <variable name="idp.loglevel.idp" value="${idp.loglevel.idp:-INFO}" />
+    <variable name="idp.loglevel.messages" value="${idp.loglevel.messages:-INFO}" />
+    <variable name="idp.loglevel.encryption" value="${idp.loglevel.encryption:-INFO}" />
+    <variable name="idp.loglevel.opensaml" value="${idp.loglevel.opensaml:-INFO}" />
+    <logger name="net.shibboleth.idp" level="${idp.loglevel.idp}"/>
+    <logger name="org.opensaml.saml" level="${idp.loglevel.opensaml}"/>
+    <logger name="PROTOCOL_MESSAGE" level="${idp.loglevel.messages}" />
+    <logger name="org.opensaml.saml.saml2.encryption.Encrypter" level="${idp.loglevel.encryption}" />
+    <logger name="org.opensaml.saml.saml2.encryption.Decrypter" level="${idp.loglevel.encryption}" />
+    <!--
+    <logger name="Shibboleth-Audit.Password" level="ALL" additivity="false"/>
+    -->
+    <root level="${idp.loglevel.root:-INFO}">
+        <appender-ref ref="IDP_PROCESS"/>
+    </root>
+</configuration>`

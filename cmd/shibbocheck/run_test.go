@@ -148,3 +148,18 @@ func TestLocalWithRealChecks(t *testing.T) {
 		t.Errorf("TSV lacks the expired-certificate finding:\n%s", data)
 	}
 }
+
+func TestLocalDebugLogging(t *testing.T) {
+	home := testidp.Home(t, "idp.loglevel.messages = DEBUG\nidp.encryption.config = shibboleth.EncryptionConfiguration.GCM\n")
+	testidp.DefaultPair(t, home)
+	out := filepath.Join(t.TempDir(), "out.tsv")
+
+	code, stdout, stderr := runArgs("local", "--idp-home", home, "--tsv", out)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.Contains(string(data), "LOCAL-LOG-001\tlocal\thigh") {
+		t.Errorf("TSV lacks LOCAL-LOG-001:\n%s", data)
+	}
+}
