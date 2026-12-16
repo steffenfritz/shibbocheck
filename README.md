@@ -4,7 +4,7 @@
 
 shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabilities, measured against the DFN-AAI setup.
 
-> Status: early development. Local checks for IdP and plugin versions, file permissions, certificates, logging, assertion encryption and metadata signatures are implemented; remote checks are not yet.
+> Status: early development. Local checks for IdP and plugin versions, file permissions, certificates, logging, assertion encryption, metadata signatures and admin access control are implemented; remote checks are not yet.
 
 ## Build
 
@@ -70,8 +70,15 @@ Key and certificate paths are read from `conf/idp.properties`, the files in `idp
 | LOCAL-META-004 | high | Metadata signing certificate file missing |
 | LOCAL-META-005 | high | DFN-AAI metadata validated with an outdated or wrong certificate |
 | LOCAL-META-006 | info | No DFN-AAI metadata source configured |
+| LOCAL-ACL-001 | high | Admin endpoints (`/idp/status`, reload, resolvertest, …) open to `0.0.0.0/0` or `::/0` |
+| LOCAL-ACL-002 | medium | Admin endpoints open to a very large network (IPv4 wider than /16, IPv6 wider than /32) |
+| LOCAL-ACL-003 | info | Admin endpoints reachable from a public range (listed for review) |
+| LOCAL-ACL-004 | info | State-changing admin function (lockout, revocation, storage, unlock-keys) enabled |
+| LOCAL-ACL-005 | info | Admin access policy not evaluated (unknown type or non-CIDR range) |
 
 Log levels are resolved from `conf/logback.xml` like logback does: it loads only `conf/idp.properties`, so `idp.loglevel.*` set in other property files has no effect on logging.
+
+LOCAL-ACL evaluates `conf/access-control.xml` together with `idp.<flow>.accessPolicy` (defaults as in IdP 5.3.0). It cannot see restrictions in a front-end web server; a policy name that is not defined denies access, as in the IdP.
 
 LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI metadata signing certificate built into shibbocheck (`6E:FE:08:72:…:3A:A1`, valid 2026-01-27 to 2031-01-26, see https://doku.tid.dfn.de/de:metadata). If DFN rotates the certificate before shibbocheck is updated, this rule reports a false positive; compare the fingerprint on the DFN page.
 
