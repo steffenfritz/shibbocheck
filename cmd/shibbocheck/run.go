@@ -1,0 +1,131 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+
+	"github.com/steffenfritz/shibbocheck/internal/checks"
+	"github.com/steffenfritz/shibbocheck/internal/finding"
+)
+
+const (
+	exitClean    = 0
+	exitFindings = 1
+	exitError    = 2
+)
+
+const usage = `Usage:
+  shibbocheck local  --idp-home <dir> [--tsv <file>]
+  shibbocheck remote --url <https-url> [--tsv <file>]
+
+Exit codes: 0 no findings above info, 1 findings, 2 tool error.
+`
+
+// run is main without os.Exit, so tests can call it directly.
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return exitError
+	}
+	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+		fmt.Fprint(stdout, usage)
+		return exitClean
+	}
+
+	fset := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	fset.SetOutput(stderr)
+	fset.Usage = func() { fmt.Fprint(stderr, usage) }
+	tsvPath := fset.String("tsv", "", "write findings to this TSV file")
+
+	var target checks.Target
+	var list []checks.Check
+	switch args[0] {
+	case "local":
+		idpHome := fset.String("idp-home", "", "Shibboleth IdP installation directory")
+		if code, ok := parse(fset, args[1:], stdout, stderr); !ok {
+			return code
+		}
+		if *idpHome == "" {
+			return usageError(stderr, "local: --idp-home is required")
+		}
+		info, err := os.Stat(*idpHome)
+		if err != nil {
+			return usageError(stderr, fmt.Sprintf("local: --idp-home %q: %v", *idpHome, err))
+		}
+		if !info.IsDir() {
+			return usageError(stderr, fmt.Sprintf("local: --idp-home %q is not a directory", *idpHome))
+		}
+		target.IdPHome = *idpHome
+		list = checks.Local
+	case "remote":
+		rawURL := fset.String("url", "", "IdP base URL (https only)")
+		if code, ok := parse(fset, args[1:], stdout, stderr); !ok {
+			return code
+		}
+		if *rawURL == "" {
+			return usageError(stderr, "remote: --url is required")
+		}
+		u, err := url.Parse(*rawURL)
+		if err != nil || u.Scheme != "https" || u.Host == "" {
+			return usageError(stderr, fmt.Sprintf("remote: --url %q must be an https URL with a host", *rawURL))
+		}
+		target.URL = u
+		list = checks.Remote
+	default:
+		return usageError(stderr, fmt.Sprintf("unknown subcommand %q", args[0]))
+	}
+
+	fs, errs := checks.RunAll(list, target)
+	code := finding.ExitCode(fs)
+	for _, err := range errs {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		code = exitError
+	}
+	if err := finding.WriteText(stdout, fs, len(list)); err != nil {
+		fmt.Fprintf(stderr, "error: writing report: %v\n", err)
+		code = exitError
+	}
+	if *tsvPath != "" {
+		if err := writeTSVFile(*tsvPath, fs); err != nil {
+			fmt.Fprintf(stderr, "error: writing TSV: %v\n", err)
+			code = exitError
+		}
+	}
+	return code
+}
+
+// parse parses subcommand flags. ok is false when run must return code.
+func parse(fset *flag.FlagSet, args []string, stdout, stderr io.Writer) (code int, ok bool) {
+	if err := fset.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usage)
+			return exitClean, false
+		}
+		return exitError, false // flag package already printed the error and usage
+	}
+	if fset.NArg() > 0 {
+		return usageError(stderr, fmt.Sprintf("%s: unexpected argument %q", fset.Name(), fset.Arg(0))), false
+	}
+	return 0, true
+}
+
+func usageError(stderr io.Writer, msg string) int {
+	fmt.Fprintf(stderr, "error: %s\n\n%s", msg, usage)
+	return exitError
+}
+
+func writeTSVFile(path string, fs []finding.Finding) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := finding.WriteTSV(f, fs); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}

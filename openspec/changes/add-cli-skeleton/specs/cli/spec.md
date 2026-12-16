@@ -1,0 +1,59 @@
+# Spec Delta
+
+## Purpose
+
+Defines how operators invoke shibbocheck: the local and remote modes, their arguments, and the exit codes that scripts and monitoring rely on.
+
+## ADDED Requirements
+
+### Requirement: Local mode
+The tool SHALL provide a `local` subcommand that takes the IdP installation directory via `--idp-home` and runs all registered local checks against it.
+
+#### Scenario: Valid IdP home
+- **WHEN** the user runs `shibbocheck local --idp-home /opt/shibboleth-idp` and the directory exists
+- **THEN** the tool runs the local checks and prints the report
+
+#### Scenario: Missing IdP home
+- **WHEN** the user runs `shibbocheck local` without `--idp-home`
+- **THEN** the tool prints a usage error to stderr and exits with code 2
+
+#### Scenario: IdP home does not exist
+- **WHEN** the user passes an `--idp-home` path that does not exist or is not a directory
+- **THEN** the tool prints an error naming the path to stderr and exits with code 2
+
+### Requirement: Remote mode
+The tool SHALL provide a `remote` subcommand that takes the IdP base URL via `--url` and runs all registered remote checks against it. Only `https` URLs SHALL be accepted.
+
+#### Scenario: Valid URL
+- **WHEN** the user runs `shibbocheck remote --url https://idp.example.org`
+- **THEN** the tool runs the remote checks and prints the report
+
+#### Scenario: Missing or invalid URL
+- **WHEN** `--url` is missing, cannot be parsed, has no host, or uses a scheme other than `https`
+- **THEN** the tool prints an error to stderr and exits with code 2
+
+### Requirement: Usage errors
+The tool SHALL print usage help to stderr and exit with code 2 when no subcommand, an unknown subcommand or an unknown flag is given.
+
+#### Scenario: Unknown subcommand
+- **WHEN** the user runs `shibbocheck scan`
+- **THEN** the tool prints usage listing `local` and `remote` and exits with code 2
+
+#### Scenario: No arguments
+- **WHEN** the user runs `shibbocheck` without arguments
+- **THEN** the tool prints usage and exits with code 2
+
+### Requirement: Exit codes
+The tool SHALL exit with 0 when no finding is above `info`, 1 when at least one finding is `low` or higher, and 2 when the tool itself fails.
+
+#### Scenario: Only informational findings
+- **WHEN** a run produces no findings, or only `info` findings
+- **THEN** the exit code is 0
+
+#### Scenario: Real finding
+- **WHEN** a run produces at least one finding of severity `low`, `medium`, `high` or `critical`
+- **THEN** the exit code is 1
+
+#### Scenario: Tool failure wins
+- **WHEN** the run fails, e.g. the TSV file cannot be written
+- **THEN** the exit code is 2, regardless of findings

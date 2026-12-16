@@ -1,0 +1,130 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/steffenfritz/shibbocheck/internal/checks"
+	"github.com/steffenfritz/shibbocheck/internal/finding"
+)
+
+func runArgs(args ...string) (code int, stdout, stderr string) {
+	var o, e strings.Builder
+	code = run(args, &o, &e)
+	return code, o.String(), e.String()
+}
+
+// withChecks swaps the registered checks for the duration of a test.
+func withChecks(t *testing.T, local, remote []checks.Check) {
+	oldL, oldR := checks.Local, checks.Remote
+	checks.Local, checks.Remote = local, remote
+	t.Cleanup(func() { checks.Local, checks.Remote = oldL, oldR })
+}
+
+func fixed(sev ...finding.Severity) checks.Check {
+	return checks.Check{ID: "FAKE", Run: func(checks.Target) ([]finding.Finding, error) {
+		var fs []finding.Finding
+		for _, s := range sev {
+			fs = append(fs, finding.Finding{CheckID: "FAKE", Mode: "local", Severity: s, Target: "t", Title: "x"})
+		}
+		return fs, nil
+	}}
+}
+
+func TestUsageErrors(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	os.WriteFile(file, nil, 0o600)
+
+	for name, args := range map[string][]string{
+		"no args":            {},
+		"unknown subcommand": {"scan"},
+		"unknown flag":       {"local", "--idp-home", dir, "--bogus"},
+		"positional arg":     {"local", "--idp-home", dir, "extra"},
+		"local missing home": {"local"},
+		"local not existing": {"local", "--idp-home", filepath.Join(dir, "nope")},
+		"local not a dir":    {"local", "--idp-home", file},
+		"remote missing url": {"remote"},
+		"remote http":        {"remote", "--url", "http://idp.example.org"},
+		"remote no host":     {"remote", "--url", "https://"},
+		"remote unparsable":  {"remote", "--url", "https://%zz"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, _, stderr := runArgs(args...)
+			if code != 2 {
+				t.Errorf("exit code %d, want 2", code)
+			}
+			if !strings.Contains(stderr, "Usage:") {
+				t.Errorf("no usage on stderr: %q", stderr)
+			}
+		})
+	}
+}
+
+func TestValidRunsWithoutChecks(t *testing.T) {
+	withChecks(t, nil, nil)
+	for _, args := range [][]string{
+		{"local", "--idp-home", t.TempDir()},
+		{"remote", "--url", "https://idp.example.org"},
+	} {
+		code, stdout, _ := runArgs(args...)
+		if code != 0 || !strings.Contains(stdout, "No checks were run") {
+			t.Errorf("%v: code %d, stdout %q", args, code, stdout)
+		}
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	home := t.TempDir()
+	for name, tc := range map[string]struct {
+		cs   []checks.Check
+		want int
+	}{
+		"no findings": {[]checks.Check{fixed()}, 0},
+		"only info":   {[]checks.Check{fixed(finding.Info)}, 0},
+		"low":         {[]checks.Check{fixed(finding.Info, finding.Low)}, 1},
+		"check error wins": {[]checks.Check{fixed(finding.High), {ID: "BROKEN", Run: func(checks.Target) ([]finding.Finding, error) {
+			return nil, errors.New("boom")
+		}}}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withChecks(t, tc.cs, nil)
+			code, stdout, stderr := runArgs("local", "--idp-home", home)
+			if code != tc.want {
+				t.Errorf("exit code %d, want %d\nstdout: %s\nstderr: %s", code, tc.want, stdout, stderr)
+			}
+			if tc.want == 2 && (!strings.Contains(stderr, "BROKEN") || !strings.Contains(stdout, "[HIGH]")) {
+				t.Errorf("want error on stderr and other findings reported\nstdout: %s\nstderr: %s", stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestTSVExport(t *testing.T) {
+	withChecks(t, []checks.Check{fixed(finding.Info, finding.Medium)}, nil)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.tsv")
+	os.WriteFile(out, []byte("old content\n"), 0o600)
+
+	code, _, stderr := runArgs("local", "--idp-home", dir, "--tsv", out)
+	if code != 1 {
+		t.Fatalf("exit code %d, stderr %s", code, stderr)
+	}
+	data, _ := os.ReadFile(out)
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "check_id\t") {
+		t.Errorf("want header + 2 rows (overwritten), got:\n%s", data)
+	}
+}
+
+func TestTSVWriteFailure(t *testing.T) {
+	withChecks(t, []checks.Check{fixed()}, nil)
+	dir := t.TempDir()
+	code, _, stderr := runArgs("local", "--idp-home", dir, "--tsv", filepath.Join(dir, "missing", "out.tsv"))
+	if code != 2 || !strings.Contains(stderr, "TSV") {
+		t.Errorf("code %d, stderr %q", code, stderr)
+	}
+}
