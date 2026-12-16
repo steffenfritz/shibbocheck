@@ -23,7 +23,7 @@ type Check struct {
 
 // Local and Remote list the checks per mode, in execution order.
 var (
-	Local  = []Check{Perms, Certs, Logging, Encryption}
+	Local  = []Check{Perms, Certs, Logging, Encryption, Metadata}
 	Remote []Check
 )
 

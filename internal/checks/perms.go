@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,15 +57,37 @@ func permTargets(idpHome string) ([]permTarget, error) {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if !e.Type().IsRegular() || strings.HasSuffix(name, ".crt") || name == "sealer.kver" {
+		path := filepath.Join(credDir, name)
+		if !e.Type().IsRegular() || strings.HasSuffix(name, ".crt") || name == "sealer.kver" || certificatesOnly(path) {
 			continue
 		}
-		add(permTarget{path: filepath.Join(credDir, name)})
+		add(permTarget{path: path})
 	}
 	if hasPassword {
 		add(permTarget{path: filepath.Join(idpHome, "conf", "credentials.xml")})
 	}
 	return targets, nil
+}
+
+// certificatesOnly reports whether path is PEM whose blocks are all
+// certificates, i.e. a public file. Unreadable or non-PEM files are not.
+func certificatesOnly(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	found := false
+	for {
+		var block *pem.Block
+		block, data = pem.Decode(data)
+		if block == nil {
+			return found
+		}
+		if block.Type != "CERTIFICATE" {
+			return false
+		}
+		found = true
+	}
 }
 
 func permFinding(id string, sev finding.Severity, target, title, detail string) finding.Finding {

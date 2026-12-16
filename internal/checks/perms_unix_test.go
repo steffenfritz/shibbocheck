@@ -98,3 +98,24 @@ func TestPermCredentialsXMLWithPassword(t *testing.T) {
 		t.Errorf("want LOCAL-PERM-001 for credentials.xml, got %v", r)
 	}
 }
+
+func TestPermPublicPEM(t *testing.T) {
+	home := testidp.Home(t, "")
+	cert := testidp.CertPEM(t, testidp.CertOpts{Key: testidp.EC256()})
+	pub := testidp.Write(t, home, "credentials/dfn-aai.pem", cert, 0o644)
+	combined := testidp.Write(t, home, "credentials/combined.pem", append(append([]byte{}, cert...), testidp.KeyPEM(t, testidp.EC256())...), 0o644)
+
+	r := runPermsOn(t, home)
+	for _, target := range r["LOCAL-PERM-001"] {
+		if target == pub {
+			t.Errorf("certificate-only PEM must be public, got LOCAL-PERM-001 for %s", pub)
+		}
+	}
+	found := false
+	for _, target := range r["LOCAL-PERM-001"] {
+		found = found || target == combined
+	}
+	if !found {
+		t.Errorf("cert+key PEM must stay covered, got %v", r)
+	}
+}
