@@ -4,7 +4,7 @@
 
 shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabilities, measured against the DFN-AAI setup.
 
-> Status: early development. Local file permission and certificate checks are implemented; remote checks are not yet.
+> Status: early development. Local checks for file permissions, certificates, logging and assertion encryption are implemented; remote checks are not yet.
 
 ## Build
 
@@ -47,6 +47,16 @@ Key and certificate paths are read from `conf/idp.properties`, the files in `idp
 | LOCAL-CERT-008 | high | Private key does not match its certificate |
 | LOCAL-CERT-009 | info | BSI hardening: RSA below 3072 (CA-issued) or ECDSA below 256 bits |
 | LOCAL-CERT-010 | info | BSI hardening: certificate signed with RSA PKCS#1 v1.5 |
+| LOCAL-LOG-001 | high | `PROTOCOL_MESSAGE` or the encrypter/decrypter logger at DEBUG, TRACE or ALL (clear-text assertions in the log) |
+| LOCAL-LOG-002 | low | `net.shibboleth.idp`, `org.opensaml.saml` or root logger at DEBUG, TRACE or ALL |
+| LOCAL-LOG-003 | info | `idp.loghistory` longer than the DFN example of 7 days |
+| LOCAL-ENC-001 | medium | Assertions encrypted with AES-CBC for all SPs |
+| LOCAL-ENC-002 | low | `idp.encryption.config` not set explicitly |
+| LOCAL-ENC-003 | info | Per-SP AES-CBC exception in `relying-party.xml` or via an `Algorithm` metadata filter (lists the SPs or tags) |
+| LOCAL-ENC-004 | medium | `Algorithm` metadata filter before the `SignatureValidation` filter |
+| LOCAL-ENC-005 | info | Custom `idp.encryption.config` not evaluated |
+
+Log levels are resolved from `conf/logback.xml` like logback does: it loads only `conf/idp.properties`, so `idp.loglevel.*` set in other property files has no effect on logging.
 
 ## Exit codes
 
