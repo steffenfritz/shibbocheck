@@ -4,7 +4,7 @@
 
 shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabilities, measured against the DFN-AAI setup.
 
-> Status: early development. The command line frame works, but no checks are implemented yet.
+> Status: early development. Local file permission and certificate checks are implemented; remote checks are not yet.
 
 ## Build
 
@@ -24,6 +24,29 @@ shibbocheck remote --url https://idp.example.org  [--tsv out.tsv]
 - `local` checks the IdP installation on this machine.
 - `remote` checks the IdP over the network. Only `https` URLs are accepted.
 - `--tsv <file>` also writes all findings to a TSV file. An existing file is overwritten.
+
+Run `local` as root or as the user the IdP runs as. Otherwise the private keys cannot be read, and the run ends with exit code 2 instead of silently skipping them.
+
+## Local checks
+
+Key and certificate paths are read from `conf/idp.properties`, the files in `idp.additionalProperties` and, if `idp.searchForProperties` is true, `conf/**/*.properties`. Unset paths fall back to the IdP 5 defaults (`credentials/idp-signing.key|crt`, `credentials/idp-encryption.key|crt`).
+
+| Rule | Severity | Finding |
+|------|----------|---------|
+| LOCAL-PERM-001 | high | Private key, `credentials/` file or `credentials.xml` with a key password is readable by others |
+| LOCAL-PERM-002 | high | Such a file or `credentials/` is writable by group or others |
+| LOCAL-PERM-003 | info | Private key differs from the DFN example `root:ssl-cert 0640` |
+| LOCAL-PERM-004 | info | File permissions not tested (Windows) |
+| LOCAL-CERT-001 | high | Configured certificate or key file is missing |
+| LOCAL-CERT-002 | critical / high / medium | Certificate expired / expires in < 30 days / < 90 days |
+| LOCAL-CERT-003 | medium | Validity period over 1170 days (DFN maximum) |
+| LOCAL-CERT-004 | high | Self-signed certificate with RSA key below 3072 bits |
+| LOCAL-CERT-005 | low | Let's Encrypt certificate (discouraged by DFN) |
+| LOCAL-CERT-006 | medium | Not PEM, DER, text before `-----BEGIN`, or trailing whitespace |
+| LOCAL-CERT-007 | medium | Encrypted private key without `privateKeyPassword` in `credentials.xml` |
+| LOCAL-CERT-008 | high | Private key does not match its certificate |
+| LOCAL-CERT-009 | info | BSI hardening: RSA below 3072 (CA-issued) or ECDSA below 256 bits |
+| LOCAL-CERT-010 | info | BSI hardening: certificate signed with RSA PKCS#1 v1.5 |
 
 ## Exit codes
 
