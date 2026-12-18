@@ -26,7 +26,7 @@ const (
 // dfnMetadataSHA256 is the current DFN-AAI metadata signing certificate,
 // https://doku.tid.dfn.de/de:metadata (https://www.aai.dfn.de/metadata/dfn-aai.pem),
 // CN=GRP: DFN-AAI Metadatasigner, valid 2026-01-27 to 2031-01-26, verified 2026-12-16.
-// shortcut: hard-coded; when DFN rotates the certificate, update it and release (later: embedded release data with --update).
+// shortcut: hard-coded; when DFN rotates the certificate, update it and release (later: embedded release data with --fetch-data).
 var dfnMetadataSHA256 = "6EFE0872C3C24977AF6731F3AC30F7171703EFFABB6C881497B3E1A5DDA53AA1"
 
 // Metadata checks signature validation of loaded metadata (LOCAL-META-*).

@@ -66,7 +66,7 @@ func runVersions(t Target) ([]finding.Finding, error) {
 	if data.Source == "embedded" && !data.Fetched.IsZero() && now().Sub(data.Fetched) > maxDataAge {
 		out = append(out, verFinding("LOCAL-VER-004", finding.Info, "release data",
 			"Release data from "+data.Fetched.Format("2006-01-02")+" is older than 30 days",
-			"run with --update to check against current Shibboleth version data", refReleaseNotes))
+			"run with --fetch-data to check against current Shibboleth version data", refReleaseNotes))
 	}
 
 	installed, err := installedIdPVersion(t.IdPHome)
@@ -85,7 +85,7 @@ func runVersions(t Target) ([]finding.Finding, error) {
 	}
 	if !contains(data.IdPVersions(), installed) {
 		return append(out, verFinding("LOCAL-VER-003", finding.Info, target, "IdP version not in release data",
-			"version "+installed+" is not listed (data from "+data.Fetched.Format("2006-01-02")+"); run with --update", refReleaseNotes)), nil
+			"version "+installed+" is not listed (data from "+data.Fetched.Format("2006-01-02")+"); run with --fetch-data", refReleaseNotes)), nil
 	}
 	current := data.IdPCurrent()
 	if cv, ok := releasedata.ParseVersion(current); ok && releasedata.Compare(iv, cv) < 0 {
@@ -194,7 +194,7 @@ func runPlugins(t Target) ([]finding.Finding, error) {
 		target := p.id + " " + p.version
 		if !contains(data.PluginVersions(p.id), p.version) {
 			out = append(out, verFinding("LOCAL-PLUG-004", finding.Info, target, "Plugin not in Shibboleth's plugin index",
-				"cannot check "+filepath.Base(p.jar)+" (third-party plugin, or data older than the plugin; try --update)", refPlugins))
+				"cannot check "+filepath.Base(p.jar)+" (third-party plugin, or data older than the plugin; try --fetch-data)", refPlugins))
 			continue
 		}
 		current := data.PluginCurrent(p.id)

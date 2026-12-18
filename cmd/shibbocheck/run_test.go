@@ -52,6 +52,7 @@ func TestUsageErrors(t *testing.T) {
 		"local missing home": {"local"},
 		"local not existing": {"local", "--idp-home", filepath.Join(dir, "nope")},
 		"local not a dir":    {"local", "--idp-home", file},
+		"old update flag":    {"local", "--idp-home", dir, "--update"},
 		"java home missing":  {"local", "--idp-home", dir, "--java-home", filepath.Join(dir, "nope")},
 		"container not dir":  {"local", "--idp-home", dir, "--container-home", file},
 		"remote missing url": {"remote"},
@@ -205,11 +206,11 @@ func TestReleaseProvenanceAndUpdateFallback(t *testing.T) {
 	releasedata.BaseURL, releaseClient = srv.URL+"/", srv.Client()
 	defer func() { releasedata.BaseURL, releaseClient = oldURL, oldClient }()
 
-	code, _, stderr = runArgs("local", "--idp-home", home, "--update")
+	code, _, stderr = runArgs("local", "--idp-home", home, "--fetch-data")
 	if code != 0 {
-		t.Errorf("a failed --update must not change the exit code, got %d", code)
+		t.Errorf("a failed --fetch-data must not change the exit code, got %d", code)
 	}
-	if !strings.Contains(stderr, "warning: --update failed") || !strings.Contains(stderr, "release data: embedded") {
+	if !strings.Contains(stderr, "warning: --fetch-data failed") || !strings.Contains(stderr, "release data: embedded") {
 		t.Errorf("want fallback warning and embedded provenance, got %q", stderr)
 	}
 }
@@ -231,8 +232,8 @@ func TestUpdateSucceeds(t *testing.T) {
 	releasedata.BaseURL, releasedata.EOLBaseURL, releaseClient = srv.URL+"/", srv.URL+"/eol/", srv.Client()
 	defer func() { releasedata.BaseURL, releasedata.EOLBaseURL, releaseClient = oldURL, oldEOL, oldClient }()
 
-	_, _, stderr := runArgs("local", "--idp-home", testidp.Home(t, ""), "--update")
-	if !strings.Contains(stderr, "release data: "+srv.URL+"/") || strings.Contains(stderr, "warning") {
+	_, _, stderr := runArgs("local", "--idp-home", testidp.Home(t, ""), "--fetch-data")
+	if !strings.Contains(stderr, "release data: "+srv.URL+"/ + "+srv.URL+"/eol/, fetched ") || strings.Contains(stderr, "warning") {
 		t.Errorf("want downloaded provenance, got %q", stderr)
 	}
 }
