@@ -52,6 +52,11 @@ func runLDAP(t Target) ([]finding.Finding, error) {
 	}
 	authn := conn("idp.authn.LDAP.", ldapConn{startTLS: "true", sslConfig: "certificateTrust"})
 	resolver := conn("idp.attribute.resolver.LDAP.", authn)
+	for _, c := range []*ldapConn{&authn, &resolver} {
+		if c.trust == "undefined" { // Shibboleth's "unset" in the shipped ldap.properties
+			c.trust = ""
+		}
+	}
 
 	var out []finding.Finding
 	out = append(out, checkLDAPConn(t.IdPHome, "conf/ldap.properties (authentication)", authn)...)
@@ -107,6 +112,9 @@ func checkLDAPConn(idpHome, target string, c ldapConn) []finding.Finding {
 		}
 		return []finding.Finding{ldapFinding("LOCAL-LDAP-001", sev, target, "LDAP connection without TLS: "+c.url,
 			"use ldaps:// or StartTLS (useStartTLS = true) and do not set sslConfig = disabled; "+note)}
+	}
+	if loopback { // traffic stays on the host; also the shipped default
+		return nil
 	}
 
 	switch ssl {

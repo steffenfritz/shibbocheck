@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -97,5 +98,40 @@ func TestLDAPTargets(t *testing.T) {
 	})
 	if len(fs) != 1 || fs[0].Target != "conf/attribute-resolver.xml (connector myLDAP)" {
 		t.Errorf("want target naming file and connector, got %+v", fs)
+	}
+}
+
+func TestLDAPShippedConfig(t *testing.T) {
+	shipped, err := os.ReadFile("testdata/ldap-5.3.0.properties") // verbatim from IdP 5.3.0 idp-conf-impl
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fs := runLDAPTest(t, string(shipped), nil); len(fs) != 0 {
+		t.Errorf("shipped ldap.properties must give no findings, got %+v", fs)
+	}
+	if fs := runLDAPTest(t, "idp.authn.LDAP.ldapURL = ldaps://127.0.0.1\nidp.authn.LDAP.sslConfig = jvmTrust\n", nil); len(fs) != 0 {
+		t.Errorf("loopback jvmTrust must give no findings, got %+v", fs)
+	}
+	fs := runLDAPTest(t, "idp.authn.LDAP.ldapURL = ldaps://ldap.example.org\nidp.authn.LDAP.trustCertificates = undefined\n", nil)
+	if got := aclIDs(fs); !reflect.DeepEqual(got, []string{"LOCAL-LDAP-003/medium"}) || !strings.Contains(fs[0].Title, "not configured") {
+		t.Errorf("undefined trust anchor counts as unset, got %+v", fs)
+	}
+}
+
+func TestExpandProps(t *testing.T) {
+	props := map[string]string{"a": "%{idp.home}/x", "self": "%{self}", "empty": ""}
+	for in, want := range map[string]string{
+		"%{a}":            "/h/x",
+		"%{a:dflt}":       "/h/x",
+		"%{missing:dflt}": "dflt",
+		"%{missing:}":     "",
+		"%{missing}":      "%{missing}",
+		"%{empty:dflt}":   "",
+		"%{self}":         "%{self}",
+		"p=%{idp.home}":   "p=/h",
+	} {
+		if got := expandProps(in, "/h", props); got != want {
+			t.Errorf("expandProps(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
