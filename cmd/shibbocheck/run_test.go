@@ -254,3 +254,23 @@ func TestLocalOpenAdminEndpoints(t *testing.T) {
 		t.Errorf("TSV lacks LOCAL-ACL-001:\n%s", data)
 	}
 }
+
+func TestLocalPlainLDAP(t *testing.T) {
+	home := testidp.Home(t, "idp.additionalProperties = /credentials/secrets.properties\n")
+	testidp.DefaultPair(t, home)
+	testidp.Write(t, home, "conf/ldap.properties", []byte("idp.authn.LDAP.ldapURL = ldap://ldap.example.org\nidp.authn.LDAP.useStartTLS = false\n"), 0o644)
+	testidp.Write(t, home, "credentials/secrets.properties", []byte("idp.authn.LDAP.bindDNCredential = geheim007\n"), 0o600)
+	out := filepath.Join(t.TempDir(), "out.tsv")
+
+	code, stdout, stderr := runArgs("local", "--idp-home", home, "--tsv", out)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.Contains(string(data), "LOCAL-LDAP-001\tlocal\thigh") {
+		t.Errorf("TSV lacks LOCAL-LDAP-001:\n%s", data)
+	}
+	if strings.Contains(string(data)+stdout+stderr, "geheim007") {
+		t.Error("bind password leaked into output")
+	}
+}
