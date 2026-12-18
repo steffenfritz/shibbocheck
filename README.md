@@ -4,7 +4,7 @@
 
 shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabilities, measured against the DFN-AAI setup.
 
-> Status: early development. Local checks for IdP and plugin versions, file permissions, certificates, logging, assertion encryption, metadata signatures and admin access control are implemented; remote checks are not yet.
+> Status: early development. All planned local checks (versions, plugins, permissions, certificates, logging, assertion encryption, metadata, access control, LDAP TLS, Java and servlet container) and remote checks (TLS, HTTP exposure, IdP metadata) are implemented, but not yet tried against a production IdP.
 
 ## Build
 
@@ -132,6 +132,8 @@ LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI m
 | REMOTE-CERT-* | as LOCAL-CERT-* | Certificates in the IdP metadata, same rules and numbers as the local certificate check |
 
 DFN requires `/idp/status` to be open to the institution's network and the DFN monitoring networks. REMOTE-HTTP-001 and -002 are expected when shibbocheck runs from such a host; run it from outside to see what the internet sees. Cookie values are never reported.
+
+The ECP endpoint (`/idp/profile/SAML2/SOAP/ECP`, enabled by default) is not checked. It accepts passwords via HTTP Basic outside the browser login, so it is a target for password guessing, which shibbocheck cannot test without brute force. If you do not need ECP, block the path; otherwise follow DFN and protect it with Basic auth in the web server plus fail2ban (https://doku.tid.dfn.de/de:shibidp:config-ecp, https://doku.tid.dfn.de/de:shibidp:fail2ban).
 
 ## Release data
 
