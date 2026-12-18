@@ -1,6 +1,8 @@
 # shibbocheck
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/steffenfritz/shibbocheck/badge)](https://scorecard.dev/viewer/?uri=github.com/steffenfritz/shibbocheck)
+[![CodeQL](https://github.com/steffenfritz/shibbocheck/actions/workflows/codeql.yml/badge.svg)](https://github.com/steffenfritz/shibbocheck/actions/workflows/codeql.yml)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 
 shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabilities, measured against the DFN-AAI setup.
 
