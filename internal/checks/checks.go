@@ -28,7 +28,7 @@ type Check struct {
 // Local and Remote list the checks per mode, in execution order.
 var (
 	Local  = []Check{Versions, Plugins, Perms, Certs, Logging, Encryption, Metadata, AccessControl, LDAP, Runtime}
-	Remote []Check
+	Remote = []Check{RemoteHTTP, RemoteMetadata}
 )
 
 // RunAll runs every check, continuing after errors, and returns all findings

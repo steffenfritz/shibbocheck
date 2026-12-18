@@ -99,6 +99,28 @@ LOCAL-RT reads the Java version from the JDK's `release` file, the Tomcat versio
 
 LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI metadata signing certificate built into shibbocheck (`6E:FE:08:72:…:3A:A1`, valid 2026-01-27 to 2031-01-26, see https://doku.tid.dfn.de/de:metadata). If DFN rotates the certificate before shibbocheck is updated, this rule reports a false positive; compare the fingerprint on the DFN page.
 
+## Remote checks
+
+`remote` sends six read-only `GET` requests to fixed paths under `/idp` on the host of `--url` (its path is ignored), at most one per second, with a 15-second timeout and without following redirects. It never calls endpoints that change state (`reload-service`, `reload-metadata`, `mdquery`, `lockout`, `revocation`). The server certificate is validated; if it is invalid, or the host is unreachable, the run ends with exit code 2.
+
+| Check ID | Severity | Rule |
+|---|---|---|
+| REMOTE-HTTP-001 | medium | `/idp/status` reachable from this host |
+| REMOTE-HTTP-002 | medium | `/idp/profile/admin/metrics` reachable from this host |
+| REMOTE-HTTP-003 | low | Software versions in `Server`/`X-Powered-By` headers or on Tomcat/Jetty error pages |
+| REMOTE-HTTP-004 | medium | Java stack trace on an error page |
+| REMOTE-HTTP-005 | low | No `Strict-Transport-Security` header |
+| REMOTE-HTTP-006 | medium | Session cookie (`JSESSIONID`, IdP session) without `Secure` |
+| REMOTE-HTTP-007 | low | Session cookie without `HttpOnly` |
+| REMOTE-HTTP-008 | info | Session cookie without `SameSite` |
+| REMOTE-HTTP-009 | info | No session cookie seen; cookie attributes not checked |
+| REMOTE-HTTP-010 | info | Front-end web server (Apache, nginx, …) detected; TLS and header findings belong to it |
+| REMOTE-MD-001 | info | IdP metadata not served at `/idp/shibboleth` |
+| REMOTE-MD-002 | medium | `http://` endpoint in the IdP metadata |
+| REMOTE-CERT-* | as LOCAL-CERT-* | Certificates in the IdP metadata, same rules and numbers as the local certificate check |
+
+DFN requires `/idp/status` to be open to the institution's network and the DFN monitoring networks. REMOTE-HTTP-001 and -002 are expected when shibbocheck runs from such a host; run it from outside to see what the internet sees. Cookie values are never reported.
+
 ## Release data
 
 The version checks use Shibboleth's own published data, the same files `bin/plugin.sh` uses: `idp-versions.properties` and `plugins.properties` from https://shibboleth.net/downloads/identity-provider/plugins/. The installed IdP version is read from `dist/idp.installed.version` (fallback: `dist/webapp/WEB-INF/lib/idp-core-<version>.jar`), plugin versions from the jar manifests in `dist/plugin-webapp/WEB-INF/lib`.

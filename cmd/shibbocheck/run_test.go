@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -297,5 +298,18 @@ func TestLocalRuntimeFlags(t *testing.T) {
 	data, _ := os.ReadFile(out)
 	if !strings.Contains(string(data), "LOCAL-RT-004\tlocal\tmedium") || strings.Contains(string(data), "Java runtime not checked") {
 		t.Errorf("TSV should contain LOCAL-RT-004 and an evaluated Java:\n%s", data)
+	}
+}
+
+func TestRemoteUnreachable(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	code, _, stderr := runArgs("remote", "--url", "https://"+addr)
+	if code != 2 || !strings.Contains(stderr, "https://"+addr+"/idp/") {
+		t.Errorf("code %d, stderr %q; want 2 and the URL", code, stderr)
 	}
 }
