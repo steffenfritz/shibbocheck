@@ -1,8 +1,11 @@
 package checks
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -20,6 +23,13 @@ var (
 	}
 	remoteDelay = time.Second
 
+	// remoteRoots validates server certificates; nil means the system pool.
+	remoteRoots *x509.CertPool
+	// remoteSkipVerify is set by REMOTE-TLS after it reported the server
+	// certificate, so the credential-free GET checks can still run.
+	// shortcut: package state, one run per process; upgrade if checks run concurrently.
+	remoteSkipVerify bool
+
 	remoteMu   sync.Mutex
 	remoteLast time.Time
 )
@@ -34,22 +44,41 @@ type remoteResp struct {
 // remoteBase is scheme://host[:port] of the --url; its path is ignored.
 func remoteBase(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
-// remoteGet sends one GET to base+path, at least remoteDelay after the previous request.
-func remoteGet(u *url.URL, path string) (*remoteResp, error) {
-	full := remoteBase(u) + path
+// remoteWait takes the request slot; the caller must call the returned func when done.
+func remoteWait() func() {
 	remoteMu.Lock()
-	defer remoteMu.Unlock()
 	if wait := remoteDelay - time.Since(remoteLast); wait > 0 {
 		time.Sleep(wait)
 	}
-	defer func() { remoteLast = time.Now() }()
+	return func() { remoteLast = time.Now(); remoteMu.Unlock() }
+}
+
+// remoteGet sends one GET to base+path, at least remoteDelay after the previous request.
+func remoteGet(u *url.URL, path string) (*remoteResp, error) {
+	full := remoteBase(u) + path
+	defer remoteWait()()
+	client := remoteClient
+	if remoteSkipVerify {
+		c := *remoteClient
+		tr, _ := http.DefaultTransport.(*http.Transport)
+		if t, ok := c.Transport.(*http.Transport); ok {
+			tr = t
+		}
+		tr = tr.Clone()
+		if tr.TLSClientConfig == nil {
+			tr.TLSClientConfig = &tls.Config{}
+		}
+		tr.TLSClientConfig.InsecureSkipVerify = true
+		c.Transport = tr
+		client = &c
+	}
 
 	req, err := http.NewRequest(http.MethodGet, full, nil)
 	if err != nil {
 		return nil, fmt.Errorf("GET %s: %w", full, err)
 	}
 	req.Header.Set("User-Agent", "shibbocheck")
-	resp, err := remoteClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("GET %s: %w", full, err)
 	}
@@ -59,4 +88,28 @@ func remoteGet(u *url.URL, path string) (*remoteResp, error) {
 		return nil, fmt.Errorf("GET %s: %w", full, err)
 	}
 	return &remoteResp{url: full, status: resp.StatusCode, header: resp.Header, body: body}, nil
+}
+
+// remoteHostPort is host:port of the --url, port 443 by default.
+func remoteHostPort(u *url.URL) string {
+	if u.Port() != "" {
+		return u.Host
+	}
+	return net.JoinHostPort(u.Hostname(), "443")
+}
+
+// remoteHandshake performs one TLS handshake with cfg and closes the connection.
+// Verification is left to the caller (InsecureSkipVerify), which checks PeerCertificates.
+func remoteHandshake(u *url.URL, cfg *tls.Config) (tls.ConnectionState, error) {
+	defer remoteWait()()
+	c := cfg.Clone()
+	c.ServerName = u.Hostname()
+	c.InsecureSkipVerify = true
+	d := &net.Dialer{Timeout: 15 * time.Second}
+	conn, err := tls.DialWithDialer(d, "tcp", remoteHostPort(u), c)
+	if err != nil {
+		return tls.ConnectionState{}, err
+	}
+	defer conn.Close()
+	return conn.ConnectionState(), nil
 }
