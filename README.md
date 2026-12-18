@@ -93,7 +93,7 @@ Log levels are resolved from `conf/logback.xml` like logback does: it loads only
 
 LOCAL-ACL evaluates `conf/access-control.xml` together with `idp.<flow>.accessPolicy` (defaults as in IdP 5.3.0). It cannot see restrictions in a front-end web server; a policy name that is not defined denies access, as in the IdP.
 
-LOCAL-LDAP reads the `idp.authn.LDAP.*` and `idp.attribute.resolver.LDAP.*` properties (resolver values default to the authentication ones) and runs whenever an LDAP URL is set, even if no login flow uses LDAP. Connection settings written directly into `attribute-resolver.xml` are not evaluated, except `disableHostnameVerification`.
+LOCAL-LDAP reads the `idp.authn.LDAP.*` and `idp.attribute.resolver.LDAP.*` properties (resolver values default to the authentication ones) and runs whenever an LDAP URL is set, even if no login flow uses LDAP. Connection settings written directly into `attribute-resolver.xml` are not evaluated, except `disableHostnameVerification`. A directory on localhost (the shipped default `ldap://localhost:10389`) gets no trust anchor findings, because its traffic does not leave the host.
 
 LOCAL-RT reads the Java version from the JDK's `release` file, the Tomcat version from `lib/catalina.jar` and the Jetty version from the name of `lib/jetty-server-<version>.jar`. Java end-of-life dates differ by vendor, so an LTS Java gives no finding. The Java found is not necessarily the one the container starts with; check the finding's path and use `--java-home` if needed.
 

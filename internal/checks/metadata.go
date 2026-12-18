@@ -34,18 +34,30 @@ var Metadata = Check{ID: "LOCAL-META", Run: runMetadata}
 
 var placeholderRE = regexp.MustCompile(`%\{([^}]+)\}`)
 
-// expandProps replaces %{name} with idp.home or IdP properties; unknown names stay as is.
+// expandProps replaces %{name} and %{name:default} with idp.home, IdP
+// properties or the default; unknown names without default stay as is.
+// Substituted values are expanded again, a few rounds at most (self-references).
 func expandProps(v, idpHome string, props map[string]string) string {
-	return placeholderRE.ReplaceAllStringFunc(v, func(m string) string {
-		name := m[2 : len(m)-1]
-		if name == "idp.home" {
-			return idpHome
+	for range 5 {
+		next := placeholderRE.ReplaceAllStringFunc(v, func(m string) string {
+			name, def, hasDef := strings.Cut(m[2:len(m)-1], ":")
+			if name == "idp.home" {
+				return idpHome
+			}
+			if p, ok := props[name]; ok {
+				return p
+			}
+			if hasDef {
+				return def
+			}
+			return m
+		})
+		if next == v {
+			break
 		}
-		if p, ok := props[name]; ok {
-			return p
-		}
-		return m
-	})
+		v = next
+	}
+	return v
 }
 
 // colonHex formats an upper-case hex fingerprint as AA:BB:...
