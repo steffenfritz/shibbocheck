@@ -75,10 +75,16 @@ Key and certificate paths are read from `conf/idp.properties`, the files in `idp
 | LOCAL-ACL-003 | info | Admin endpoints reachable from a public range (listed for review) |
 | LOCAL-ACL-004 | info | State-changing admin function (lockout, revocation, storage, unlock-keys) enabled |
 | LOCAL-ACL-005 | info | Admin access policy not evaluated (unknown type or non-CIDR range) |
+| LOCAL-LDAP-001 | high | LDAP connection without TLS (`ldap://` with `useStartTLS = false`, or `sslConfig = disabled`); `info` if the directory is on localhost |
+| LOCAL-LDAP-002 | medium | LDAP server certificate trusted via the Java `cacerts` (`sslConfig = jvmTrust`) |
+| LOCAL-LDAP-003 | medium | `sslConfig = certificateTrust` without an existing `trustCertificates` file |
+| LOCAL-LDAP-004 | high | `disableHostnameVerification="true"` on a data connector in `conf/attribute-resolver*.xml` |
 
 Log levels are resolved from `conf/logback.xml` like logback does: it loads only `conf/idp.properties`, so `idp.loglevel.*` set in other property files has no effect on logging.
 
 LOCAL-ACL evaluates `conf/access-control.xml` together with `idp.<flow>.accessPolicy` (defaults as in IdP 5.3.0). It cannot see restrictions in a front-end web server; a policy name that is not defined denies access, as in the IdP.
+
+LOCAL-LDAP reads the `idp.authn.LDAP.*` and `idp.attribute.resolver.LDAP.*` properties (resolver values default to the authentication ones) and runs whenever an LDAP URL is set, even if no login flow uses LDAP. Connection settings written directly into `attribute-resolver.xml` are not evaluated, except `disableHostnameVerification`.
 
 LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI metadata signing certificate built into shibbocheck (`6E:FE:08:72:…:3A:A1`, valid 2026-01-27 to 2031-01-26, see https://doku.tid.dfn.de/de:metadata). If DFN rotates the certificate before shibbocheck is updated, this rule reports a false positive; compare the fingerprint on the DFN page.
 

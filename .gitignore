@@ -31,3 +31,7 @@ go.work.sum
 
 CLAUDE.md
 .claude/
+
+# Build output
+/shibbocheck
+/cmd/shibbocheck/shibbocheck
