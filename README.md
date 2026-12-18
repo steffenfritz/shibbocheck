@@ -101,10 +101,22 @@ LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI m
 
 ## Remote checks
 
-`remote` sends six read-only `GET` requests to fixed paths under `/idp` on the host of `--url` (its path is ignored), at most one per second, with a 15-second timeout and without following redirects. It never calls endpoints that change state (`reload-service`, `reload-metadata`, `mdquery`, `lockout`, `revocation`). The server certificate is validated; if it is invalid, or the host is unreachable, the run ends with exit code 2.
+`remote` first performs nine TLS handshakes, then sends six read-only `GET` requests to fixed paths under `/idp` on the host of `--url` (its path is ignored). It makes at most one request or handshake per second (a run takes about 15 seconds), uses a 15-second timeout and does not follow redirects. It never calls endpoints that change state (`reload-service`, `reload-metadata`, `mdquery`, `lockout`, `revocation`). The server certificate is validated. If it is invalid, REMOTE-TLS reports it and the GET checks continue without validation, since they send no credentials. If no TLS connection is possible, the run ends with exit code 2.
 
 | Check ID | Severity | Rule |
 |---|---|---|
+| REMOTE-TLS-001 | high | Server certificate expired, untrusted or not valid for the host name |
+| REMOTE-TLS-002 | medium | Server certificate expires in less than 30 days |
+| REMOTE-TLS-003 | high | Server certificate chain incomplete (intermediate missing) |
+| REMOTE-TLS-004 | low | Extra certificates in the chain (e.g. the root); DFN expects only server and intermediate certificates |
+| REMOTE-TLS-005 | high | TLS 1.0 or TLS 1.1 accepted |
+| REMOTE-TLS-006 | info | TLS 1.3 not offered |
+| REMOTE-TLS-007 | low | TLS 1.2 without `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` or the ECDSA variant (BSI TR-03116-4) |
+| REMOTE-TLS-008 | info | Static RSA key exchange accepted (BSI hardening) |
+| REMOTE-TLS-009 | info | AES-CBC suite accepted (BSI hardening) |
+| REMOTE-TLS-010 | high | RC4 suite accepted |
+| REMOTE-TLS-011 | medium | 3DES suite accepted |
+| REMOTE-TLS-012 | info | Not tested: SSLv3, DHE suites, individual TLS 1.3 suites, CCM and CBC-SHA384 (Go's TLS client cannot offer them) |
 | REMOTE-HTTP-001 | medium | `/idp/status` reachable from this host |
 | REMOTE-HTTP-002 | medium | `/idp/profile/admin/metrics` reachable from this host |
 | REMOTE-HTTP-003 | low | Software versions in `Server`/`X-Powered-By` headers or on Tomcat/Jetty error pages |

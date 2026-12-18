@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,8 +51,11 @@ func fakeIdP(t *testing.T, routes map[string]fakeResp) (*url.URL, *[]string) {
 	c := srv.Client()
 	c.CheckRedirect = oc.CheckRedirect
 	c.Timeout = oc.Timeout
-	remoteClient, remoteDelay = c, 0
-	t.Cleanup(func() { remoteClient, remoteDelay = oc, od })
+	or := remoteRoots
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	remoteClient, remoteDelay, remoteRoots = c, 0, pool
+	t.Cleanup(func() { remoteClient, remoteDelay, remoteRoots, remoteSkipVerify = oc, od, or, false })
 	u, _ := url.Parse(srv.URL + "/ignored/path")
 	return u, &log
 }
@@ -281,7 +286,28 @@ func TestRemoteRegistered(t *testing.T) {
 		t.Fatal(errs)
 	}
 	got := aclIDs(fs)
-	if !reflect.DeepEqual(got, []string{"REMOTE-HTTP-001/medium", "REMOTE-MD-001/info"}) {
+	if !reflect.DeepEqual(got, []string{"REMOTE-HTTP-001/medium", "REMOTE-MD-001/info", "REMOTE-TLS-009/info", "REMOTE-TLS-012/info"}) {
 		t.Errorf("got %v", got)
+	}
+}
+
+// An untrusted server certificate is reported by REMOTE-TLS, and the GET checks still run.
+func TestRemoteUntrustedCertificate(t *testing.T) {
+	m := hardened()
+	m["/idp/status"] = fakeResp{body: "idp_version: 5.3.0\n"}
+	u, _ := fakeIdP(t, m)
+	remoteRoots = x509.NewCertPool() // trusts nothing
+	remoteClient = &http.Client{Timeout: remoteClient.Timeout, CheckRedirect: remoteClient.CheckRedirect}
+
+	if _, err := remoteGet(u, "/idp/status"); err == nil {
+		t.Fatal("GET must validate the certificate before REMOTE-TLS reported it")
+	}
+	fs, errs := RunAll(Remote, Target{URL: u})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	got := aclIDs(fs)
+	if !slices.Contains(got, "REMOTE-TLS-001/high") || !slices.Contains(got, "REMOTE-HTTP-001/medium") {
+		t.Errorf("want REMOTE-TLS-001 and the HTTP findings, got %v", got)
 	}
 }
