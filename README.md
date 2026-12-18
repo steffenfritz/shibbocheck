@@ -17,7 +17,7 @@ Standard library only. Builds for Linux, FreeBSD and Windows.
 ## Usage
 
 ```
-shibbocheck local  --idp-home /opt/shibboleth-idp [--tsv out.tsv] [--update]
+shibbocheck local  --idp-home /opt/shibboleth-idp [--tsv out.tsv] [--fetch-data]
                    [--java-home /usr/lib/jvm/java-17-openjdk-amd64] [--container-home /usr/share/tomcat10]
 shibbocheck remote --url https://idp.example.org  [--tsv out.tsv]
 ```
@@ -25,7 +25,7 @@ shibbocheck remote --url https://idp.example.org  [--tsv out.tsv]
 - `local` checks the IdP installation on this machine.
 - `remote` checks the IdP over the network. Only `https` URLs are accepted.
 - `--tsv <file>` also writes all findings to a TSV file. An existing file is overwritten.
-- `--update` (local) fetches current Shibboleth version data and endoflife.date container data before checking. Without it, the data embedded in the binary is used and no network access happens.
+- `--fetch-data` (local) downloads current Shibboleth version data and endoflife.date container data for this run; nothing is stored. Without it, the data embedded in the binary is used and no network access happens.
 - `--java-home` and `--container-home` (local) name the Java runtime and the Tomcat or Jetty home. Without them, shibbocheck looks in `JAVA_HOME`, `/etc/alternatives/java`, `/usr/lib/jvm/default-java`, `CATALINA_HOME`, `JETTY_HOME`, `/usr/share/tomcat11`, `/usr/share/tomcat10`, `/usr/share/jetty12`, `/opt/tomcat*` and `/opt/jetty*` (not on Windows) and uses the first match.
 
 Run `local` as root or as the user the IdP runs as. Otherwise the private keys cannot be read, and the run ends with exit code 2 instead of silently skipping them.
@@ -106,7 +106,7 @@ The version checks use Shibboleth's own published data, the same files `bin/plug
 - A snapshot is embedded in the binary. Every local run prints the source and date of the data used to stderr, e.g. `release data: embedded, fetched 2026-12-16`.
 The runtime check uses the Tomcat and Jetty release cycles from https://endoflife.date (`tomcat.json`, `eclipse-jetty.json`), embedded and refreshed together with the Shibboleth data.
 
-- `--update` downloads all four files over HTTPS (size-limited and validated). If that fails, shibbocheck warns and uses the snapshot.
+- `--fetch-data` downloads all four files over HTTPS (size-limited and validated). If that fails, shibbocheck warns and uses the snapshot.
 - Maintainers refresh the snapshot with `go generate ./internal/releasedata`. A weekly workflow does this and opens a PR when the data changed; close and reopen that PR to start the required checks.
 
 ## Exit codes

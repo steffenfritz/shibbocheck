@@ -199,7 +199,7 @@ func Fetch(client *http.Client) (*Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.Source = BaseURL
+	d.Source = BaseURL + " + " + EOLBaseURL
 	d.Fetched = time.Now()
 	return d, nil
 }

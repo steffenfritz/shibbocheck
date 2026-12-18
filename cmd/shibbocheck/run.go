@@ -21,7 +21,7 @@ const (
 )
 
 const usage = `Usage:
-  shibbocheck local  --idp-home <dir> [--tsv <file>] [--update]
+  shibbocheck local  --idp-home <dir> [--tsv <file>] [--fetch-data]
                      [--java-home <dir>] [--container-home <dir>]
   shibbocheck remote --url <https-url> [--tsv <file>]
 
@@ -49,7 +49,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "local":
 		idpHome := fset.String("idp-home", "", "Shibboleth IdP installation directory")
-		update := fset.Bool("update", false, "fetch current Shibboleth release data before checking")
+		fetchData := fset.Bool("fetch-data", false, "download current version and end-of-life data for this run")
 		javaHome := fset.String("java-home", "", "Java runtime directory (default: search)")
 		containerHome := fset.String("container-home", "", "Tomcat or Jetty home directory (default: search)")
 		if code, ok := parse(fset, args[1:], stdout, stderr); !ok {
@@ -71,7 +71,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		target.IdPHome, target.JavaHome, target.ContainerHome = *idpHome, *javaHome, *containerHome
-		target.Release = loadRelease(*update, stderr)
+		target.Release = loadRelease(*fetchData, stderr)
 		list = checks.Local
 	case "remote":
 		rawURL := fset.String("url", "", "IdP base URL (https only)")
@@ -145,13 +145,13 @@ func writeTSVFile(path string, fs []finding.Finding) error {
 // releaseClient is replaced in tests.
 var releaseClient *http.Client
 
-// loadRelease returns the embedded release data, or fresh data with update.
-// A failed update falls back to the embedded data with a warning.
-func loadRelease(update bool, stderr io.Writer) *releasedata.Data {
+// loadRelease returns the embedded release data, or fresh data with fetch.
+// A failed fetch falls back to the embedded data with a warning.
+func loadRelease(fetch bool, stderr io.Writer) *releasedata.Data {
 	data := releasedata.Embedded()
-	if update {
+	if fetch {
 		if fresh, err := releasedata.Fetch(releaseClient); err != nil {
-			fmt.Fprintf(stderr, "warning: --update failed: %v; using embedded release data\n", err)
+			fmt.Fprintf(stderr, "warning: --fetch-data failed: %v; using embedded release data\n", err)
 		} else {
 			data = fresh
 		}
