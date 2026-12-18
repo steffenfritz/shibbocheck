@@ -54,7 +54,8 @@ func remoteWait() func() {
 }
 
 // remoteGet sends one GET to base+path, at least remoteDelay after the previous request.
-func remoteGet(u *url.URL, path string) (*remoteResp, error) {
+// hdr holds extra request headers as name, value pairs.
+func remoteGet(u *url.URL, path string, hdr ...string) (*remoteResp, error) {
 	full := remoteBase(u) + path
 	defer remoteWait()()
 	client := remoteClient
@@ -78,6 +79,9 @@ func remoteGet(u *url.URL, path string) (*remoteResp, error) {
 		return nil, fmt.Errorf("GET %s: %w", full, err)
 	}
 	req.Header.Set("User-Agent", "shibbocheck")
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Set(hdr[i], hdr[i+1])
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("GET %s: %w", full, err)

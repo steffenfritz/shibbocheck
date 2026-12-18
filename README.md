@@ -101,7 +101,7 @@ LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI m
 
 ## Remote checks
 
-`remote` first performs nine TLS handshakes, then sends six read-only `GET` requests to fixed paths under `/idp` on the host of `--url` (its path is ignored). It makes at most one request or handshake per second (a run takes about 15 seconds), uses a 15-second timeout and does not follow redirects. It never calls endpoints that change state (`reload-service`, `reload-metadata`, `mdquery`, `lockout`, `revocation`). The server certificate is validated. If it is invalid, REMOTE-TLS reports it and the GET checks continue without validation, since they send no credentials. If no TLS connection is possible, the run ends with exit code 2.
+`remote` first performs nine TLS handshakes, then sends six read-only `GET` requests to fixed paths under `/idp` on the host of `--url` (its path is ignored), plus one retry for each denied admin endpoint (see REMOTE-HTTP-011). It makes at most one request or handshake per second (a run takes about 15 seconds), uses a 15-second timeout and does not follow redirects. It never calls endpoints that change state (`reload-service`, `reload-metadata`, `mdquery`, `lockout`, `revocation`). The server certificate is validated. If it is invalid, REMOTE-TLS reports it and the GET checks continue without validation, since they send no credentials. If no TLS connection is possible, the run ends with exit code 2.
 
 | Check ID | Severity | Rule |
 |---|---|---|
@@ -127,11 +127,12 @@ LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI m
 | REMOTE-HTTP-008 | info | Session cookie without `SameSite` |
 | REMOTE-HTTP-009 | info | No session cookie seen; cookie attributes not checked |
 | REMOTE-HTTP-010 | info | Front-end web server (Apache, nginx, …) detected; TLS and header findings belong to it |
+| REMOTE-HTTP-011 | high | `/idp/status` or `/idp/profile/admin/metrics` is denied, but reachable when the request carries `X-Forwarded-For: 127.0.0.1` and `Forwarded: for="127.0.0.1"`: the IP access control trusts client-supplied forwarded headers, so `resolvertest` and all other IP-restricted admin flows are exposed too |
 | REMOTE-MD-001 | info | IdP metadata not served at `/idp/shibboleth` |
 | REMOTE-MD-002 | medium | `http://` endpoint in the IdP metadata |
 | REMOTE-CERT-* | as LOCAL-CERT-* | Certificates in the IdP metadata, same rules and numbers as the local certificate check |
 
-DFN requires `/idp/status` to be open to the institution's network and the DFN monitoring networks. REMOTE-HTTP-001 and -002 are expected when shibbocheck runs from such a host; run it from outside to see what the internet sees. Cookie values are never reported.
+DFN requires `/idp/status` to be open to the institution's network and the DFN monitoring networks. REMOTE-HTTP-001 and -002 are expected when shibbocheck runs from such a host; run it from outside to see what the internet sees. REMOTE-HTTP-011 also needs an outside host: from inside the trusted network the admin endpoints are already open and no spoofed retry is sent. shibbocheck never requests `resolvertest` itself; it shares the default access policy with `status` and `metrics`. Cookie values are never reported.
 
 The ECP endpoint (`/idp/profile/SAML2/SOAP/ECP`, enabled by default) is not checked. It accepts passwords via HTTP Basic outside the browser login, so it is a target for password guessing, which shibbocheck cannot test without brute force. If you do not need ECP, block the path; otherwise follow DFN and protect it with Basic auth in the web server plus fail2ban (https://doku.tid.dfn.de/de:shibidp:config-ecp, https://doku.tid.dfn.de/de:shibidp:fail2ban).
 

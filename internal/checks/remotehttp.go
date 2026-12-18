@@ -61,7 +61,7 @@ func runRemoteHTTP(t Target) ([]finding.Finding, error) {
 	}
 
 	status, metrics := rs[1], rs[2]
-	if status.status == http.StatusOK && slices.ContainsFunc(statusMarks, func(m []byte) bool { return bytes.Contains(status.body, m) }) {
+	if statusOpen(status) {
 		title := "IdP status page reachable"
 		if m := idpVerRE.FindSubmatch(status.body); m != nil {
 			title += " (IdP " + string(m[1]) + ")"
@@ -69,10 +69,27 @@ func runRemoteHTTP(t Target) ([]finding.Finding, error) {
 		add("REMOTE-HTTP-001", finding.Medium, status.url, title,
 			"the status page shows versions, modules, metadata sources and reload errors; "+allowedHint, refDFNInstall)
 	}
-	var obj map[string]any
-	if metrics.status == http.StatusOK && json.Unmarshal(metrics.body, &obj) == nil {
+	if metricsOpen(metrics) {
 		add("REMOTE-HTTP-002", finding.Medium, metrics.url, "IdP metrics reachable",
 			"the metrics endpoint shows version, uptime and internals; "+allowedHint, refShibAdmin)
+	}
+	// Denied admin endpoints get one retry claiming to come from loopback, the
+	// shipped AccessByIPAddress range (CSBW warning 2026-11-11).
+	for _, a := range []struct {
+		r    *remoteResp
+		open func(*remoteResp) bool
+	}{{status, statusOpen}, {metrics, metricsOpen}} {
+		if a.open(a.r) {
+			continue
+		}
+		r, err := remoteGet(t.URL, strings.TrimPrefix(a.r.url, base), "X-Forwarded-For", "127.0.0.1", "Forwarded", `for="127.0.0.1"`)
+		if err != nil {
+			return nil, err
+		}
+		if a.open(r) {
+			add("REMOTE-HTTP-011", finding.High, r.url, "Admin access control bypassed with a spoofed X-Forwarded-For header",
+				"denied normally, but reachable when the request claims to come from 127.0.0.1: the IP access control trusts a client-supplied Forwarded/X-Forwarded-For header, so resolvertest and every other IP-restricted admin flow are exposed the same way; discard incoming Forwarded and X-Forwarded-* headers at the front end and set them only there", refShibAdmin)
+		}
 	}
 
 	var banners []string
@@ -132,6 +149,15 @@ func runRemoteHTTP(t Target) ([]finding.Finding, error) {
 		}
 	}
 	return out, nil
+}
+
+func statusOpen(r *remoteResp) bool {
+	return r.status == http.StatusOK && slices.ContainsFunc(statusMarks, func(m []byte) bool { return bytes.Contains(r.body, m) })
+}
+
+func metricsOpen(r *remoteResp) bool {
+	var obj map[string]any
+	return r.status == http.StatusOK && json.Unmarshal(r.body, &obj) == nil
 }
 
 // cookieRules checks session cookies; values are never reported.

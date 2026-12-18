@@ -22,18 +22,27 @@ type fakeResp struct {
 	status  int
 	headers map[string][]string
 	body    string
+	spoof   *fakeResp // served instead when X-Forwarded-For is 127.0.0.1
 }
 
 // fakeIdP serves the given paths (path with query as key); others get 404.
-// It records method, path and user agent of every request.
+// It records method, path and user agent of every request, plus the
+// forwarded headers when set.
 func fakeIdP(t *testing.T, routes map[string]fakeResp) (*url.URL, *[]string) {
 	t.Helper()
 	var log []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log = append(log, r.Method+" "+r.URL.RequestURI()+" "+r.UserAgent())
+		l := r.Method + " " + r.URL.RequestURI() + " " + r.UserAgent()
+		if x := r.Header.Get("X-Forwarded-For"); x != "" {
+			l += " xff=" + x + " fwd=" + r.Header.Get("Forwarded")
+		}
+		log = append(log, l)
 		resp, ok := routes[r.URL.RequestURI()]
 		if !ok {
 			resp = fakeResp{status: 404, body: "not found"}
+		}
+		if resp.spoof != nil && r.Header.Get("X-Forwarded-For") == "127.0.0.1" {
+			resp = *resp.spoof
 		}
 		for k, vs := range resp.headers {
 			for _, v := range vs {
@@ -139,8 +148,57 @@ func TestRemoteHTTPPaths(t *testing.T) {
 	for _, l := range *log {
 		paths = append(paths, strings.Fields(l)[1])
 	}
-	if !reflect.DeepEqual(paths, remoteHTTPPaths) {
-		t.Errorf("requested %v, want %v", paths, remoteHTTPPaths)
+	// hardened denies status and metrics, so both get one spoofed retry.
+	want := append(slices.Clone(remoteHTTPPaths), "/idp/status", "/idp/profile/admin/metrics")
+	if !reflect.DeepEqual(paths, want) {
+		t.Errorf("requested %v, want %v", paths, want)
+	}
+	for _, l := range (*log)[len(remoteHTTPPaths):] {
+		if !strings.HasSuffix(l, ` xff=127.0.0.1 fwd=for="127.0.0.1"`) {
+			t.Errorf("retry %q: want both forwarded headers", l)
+		}
+	}
+}
+
+func TestRemoteHTTPForwardedBypass(t *testing.T) {
+	statusBody := "### Identity Provider Information\nidp_version: 5.3.0\n"
+	denied := "<html>Web Login Service - Access Denied</html>"
+	for name, tc := range map[string]struct {
+		status, metrics fakeResp
+		want            []string
+		retries         int
+	}{
+		"status bypass": {fakeResp{body: denied, spoof: &fakeResp{body: statusBody}}, fakeResp{status: 404},
+			[]string{"REMOTE-HTTP-011 /idp/status"}, 2},
+		"metrics bypass": {fakeResp{body: denied}, fakeResp{status: 403, spoof: &fakeResp{body: `{"gauges":{}}`}},
+			[]string{"REMOTE-HTTP-011 /idp/profile/admin/metrics"}, 2},
+		"header ignored": {fakeResp{body: denied}, fakeResp{status: 403}, nil, 2},
+		"already open":   {fakeResp{body: statusBody}, fakeResp{body: `{"gauges":{}}`}, nil, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := hardened()
+			m["/idp/status"], m["/idp/profile/admin/metrics"] = tc.status, tc.metrics
+			u, log := fakeIdP(t, m)
+			fs, err := RemoteHTTP.Run(Target{URL: u})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, f := range fs {
+				if f.CheckID == "REMOTE-HTTP-011" {
+					if f.Severity != finding.High {
+						t.Errorf("severity %s, want high", f.Severity)
+					}
+					got = append(got, f.CheckID+" "+strings.TrimPrefix(f.Target, remoteBase(u)))
+				}
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+			if n := len(*log) - len(remoteHTTPPaths); n != tc.retries {
+				t.Errorf("%d spoofed retries, want %d", n, tc.retries)
+			}
+		})
 	}
 }
 
