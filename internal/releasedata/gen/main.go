@@ -15,5 +15,5 @@ func main() {
 		fmt.Fprintln(os.Stderr, "gen: keeping existing release data:", err)
 		os.Exit(1)
 	}
-	fmt.Println("gen: release data updated from", releasedata.BaseURL)
+	fmt.Println("gen: release data updated from", releasedata.BaseURL, "and", releasedata.EOLBaseURL)
 }
