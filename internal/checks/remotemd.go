@@ -2,8 +2,10 @@ package checks
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/xml"
 	"io"
 	"net/http"
@@ -17,11 +19,17 @@ import (
 var RemoteMetadata = Check{ID: "REMOTE-MD", Run: runRemoteMetadata}
 
 // remoteCertRules applies the local certificate rules and relabels them as remote.
+// /idp/shibboleth serves the local idp-metadata.xml, which may lag behind the
+// key the IdP signs with and the DFN registration, so the detail says so.
 func remoteCertRules(cert *x509.Certificate, target string) []finding.Finding {
 	fs := certRules(cert, target)
+	sum := sha256.Sum256(cert.Raw)
+	src := "; certificate SHA-256 " + colonHex(strings.ToUpper(hex.EncodeToString(sum[:]))) +
+		" from metadata/idp-metadata.xml: compare it with idp.signing.cert/idp.encryption.cert (shibbocheck local) and the DFN metadata administration, and update the file"
 	for i := range fs {
 		fs[i].Mode = "remote"
 		fs[i].CheckID = "REMOTE-" + strings.TrimPrefix(fs[i].CheckID, "LOCAL-")
+		fs[i].Detail += src
 	}
 	return fs
 }
