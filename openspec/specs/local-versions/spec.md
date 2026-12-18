@@ -41,7 +41,7 @@ An installed v5 version lower than the newest version with support level `Curren
 
 #### Scenario: Unknown version
 - **WHEN** the installed version is not listed in the data (e.g. newer than the snapshot)
-- **THEN** an `info` finding suggests `--update`
+- **THEN** an `info` finding suggests `--fetch-data`
 
 ### Requirement: Installed plugins
 The check SHALL find installed plugins as jars in `dist/plugin-webapp/WEB-INF/lib` that contain a `plugin.properties` with `plugin.id`. The plugin version SHALL be the jar manifest's `Implementation-Version`, falling back to `plugin.version`. A missing directory SHALL mean no plugins.
