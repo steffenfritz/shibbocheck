@@ -7,7 +7,7 @@ Defines how operators invoke shibbocheck: the local and remote modes, their argu
 ## Requirements
 
 ### Requirement: Local mode
-The tool SHALL provide a `local` subcommand that takes the IdP installation directory via `--idp-home` and runs all registered local checks against it. With `--update`, it SHALL refresh the Shibboleth release data before running the checks.
+The tool SHALL provide a `local` subcommand that takes the IdP installation directory via `--idp-home` and runs all registered local checks against it. With `--update`, it SHALL refresh the Shibboleth release data before running the checks. The optional flags `--java-home` and `--container-home` SHALL name the Java runtime and servlet container directories; a given path that does not exist or is not a directory SHALL be a usage error.
 
 #### Scenario: Valid IdP home
 - **WHEN** the user runs `shibbocheck local --idp-home /opt/shibboleth-idp` and the directory exists
@@ -24,6 +24,14 @@ The tool SHALL provide a `local` subcommand that takes the IdP installation dire
 #### Scenario: Update requested
 - **WHEN** the user runs `shibbocheck local --idp-home /opt/shibboleth-idp --update`
 - **THEN** the tool fetches current release data before running the checks
+
+#### Scenario: Runtime paths given
+- **WHEN** the user runs `shibbocheck local --idp-home /opt/shibboleth-idp --java-home /usr/lib/jvm/java-21 --container-home /opt/jetty-home`
+- **THEN** the runtime check uses these directories instead of searching
+
+#### Scenario: Runtime path does not exist
+- **WHEN** `--container-home` names a path that does not exist
+- **THEN** the tool prints an error naming the path to stderr and exits with code 2
 
 ### Requirement: Remote mode
 The tool SHALL provide a `remote` subcommand that takes the IdP base URL via `--url` and runs all registered remote checks against it. Only `https` URLs SHALL be accepted.
