@@ -1,11 +1,13 @@
 // Package releasedata provides Shibboleth's published IdP and plugin version
-// data (the files bin/plugin.sh uses), embedded or freshly downloaded.
+// data (the files bin/plugin.sh uses) and endoflife.date's Tomcat and Jetty
+// release cycles, embedded or freshly downloaded.
 package releasedata
 
 //go:generate go run ./gen
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,29 +27,77 @@ var embeddedIdP []byte
 //go:embed data/plugins.properties
 var embeddedPlugins []byte
 
+//go:embed data/tomcat.json
+var embeddedTomcat []byte
+
+//go:embed data/eclipse-jetty.json
+var embeddedJetty []byte
+
 //go:embed data/fetched.txt
 var embeddedFetched string
 
 // BaseURL is where Shibboleth publishes idp-versions.properties and plugins.properties.
 var BaseURL = "https://shibboleth.net/downloads/identity-provider/plugins/"
 
+// EOLBaseURL is endoflife.date's API, serving TomcatFile and JettyFile.
+var EOLBaseURL = "https://endoflife.date/api/"
+
 const (
 	IdPFile     = "idp-versions.properties"
 	PluginsFile = "plugins.properties"
+	TomcatFile  = "tomcat.json"
+	JettyFile   = "eclipse-jetty.json"
 	maxSize     = 1 << 20
 )
 
-// Data is one consistent set of IdP and plugin version data.
+// Data is one consistent set of IdP, plugin and container release data.
 type Data struct {
 	IdP, Plugins map[string]string
-	Source       string // "embedded" or the base URL it was downloaded from
+	EOL          map[string][]Cycle // "tomcat" and "jetty"
+	Source       string             // "embedded" or the base URL it was downloaded from
 	Fetched      time.Time
 }
 
-// Raw holds the two files as downloaded.
-type Raw struct{ IdP, Plugins []byte }
+// Cycle is one endoflife.date release cycle; EOL is "" while supported.
+type Cycle struct{ Name, EOL, Latest string }
 
-// Parse validates and parses the two files.
+// Raw holds the four files as downloaded.
+type Raw struct{ IdP, Plugins, Tomcat, Jetty []byte }
+
+// parseCycles reads an endoflife.date product array; eol is false or a date.
+func parseCycles(name string, data []byte) ([]Cycle, error) {
+	var in []struct {
+		Cycle  string          `json:"cycle"`
+		EOL    json.RawMessage `json:"eol"`
+		Latest string          `json:"latest"`
+	}
+	if err := json.Unmarshal(data, &in); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	if len(in) == 0 {
+		return nil, errors.New(name + ": no release cycles")
+	}
+	out := make([]Cycle, 0, len(in))
+	for _, c := range in {
+		var eol string
+		if json.Unmarshal(c.EOL, &eol) != nil {
+			var b bool
+			if err := json.Unmarshal(c.EOL, &b); err != nil {
+				return nil, fmt.Errorf("%s: cycle %s: eol is neither date nor boolean", name, c.Cycle)
+			}
+			if b {
+				eol = "0001-01-01" // eol: true without a date means already ended
+			}
+		}
+		if c.Cycle == "" {
+			return nil, errors.New(name + ": cycle without name")
+		}
+		out = append(out, Cycle{Name: c.Cycle, EOL: eol, Latest: c.Latest})
+	}
+	return out, nil
+}
+
+// Parse validates and parses the four files.
 func Parse(r Raw) (*Data, error) {
 	d := &Data{IdP: idp.ParseProperties(string(r.IdP)), Plugins: idp.ParseProperties(string(r.Plugins))}
 	if strings.TrimSpace(d.IdP["net.shibboleth.idp.versions"]) == "" {
@@ -63,12 +113,21 @@ func Parse(r Raw) (*Data, error) {
 	if !ok {
 		return nil, errors.New(PluginsFile + ": no plugin versions found")
 	}
+	tomcat, err := parseCycles(TomcatFile, r.Tomcat)
+	if err != nil {
+		return nil, err
+	}
+	jetty, err := parseCycles(JettyFile, r.Jetty)
+	if err != nil {
+		return nil, err
+	}
+	d.EOL = map[string][]Cycle{"tomcat": tomcat, "jetty": jetty}
 	return d, nil
 }
 
 // Embedded returns the snapshot compiled into the binary.
 func Embedded() *Data {
-	d, err := Parse(Raw{embeddedIdP, embeddedPlugins})
+	d, err := Parse(Raw{embeddedIdP, embeddedPlugins, embeddedTomcat, embeddedJetty})
 	if err != nil {
 		panic("embedded release data invalid: " + err.Error()) // guarded by tests
 	}
@@ -77,7 +136,8 @@ func Embedded() *Data {
 	return d
 }
 
-// Download fetches both files from BaseURL over HTTPS. client may be nil.
+// Download fetches the Shibboleth files from BaseURL and the endoflife.date
+// files from EOLBaseURL over HTTPS. client may be nil.
 func Download(client *http.Client) (Raw, error) {
 	c := &http.Client{}
 	if client != nil {
@@ -95,11 +155,11 @@ func Download(client *http.Client) (Raw, error) {
 		}
 		return nil
 	}
-	get := func(name string) ([]byte, error) {
-		if !strings.HasPrefix(BaseURL, "https://") {
-			return nil, fmt.Errorf("refusing non-HTTPS release data URL %s", BaseURL)
+	get := func(base, name string) ([]byte, error) {
+		if !strings.HasPrefix(base, "https://") {
+			return nil, fmt.Errorf("refusing non-HTTPS release data URL %s", base)
 		}
-		resp, err := c.Get(BaseURL + name)
+		resp, err := c.Get(base + name)
 		if err != nil {
 			return nil, err
 		}
@@ -118,11 +178,13 @@ func Download(client *http.Client) (Raw, error) {
 	}
 	var r Raw
 	var err error
-	if r.IdP, err = get(IdPFile); err != nil {
-		return Raw{}, err
-	}
-	if r.Plugins, err = get(PluginsFile); err != nil {
-		return Raw{}, err
+	for _, f := range []struct {
+		dst        *[]byte
+		base, name string
+	}{{&r.IdP, BaseURL, IdPFile}, {&r.Plugins, BaseURL, PluginsFile}, {&r.Tomcat, EOLBaseURL, TomcatFile}, {&r.Jetty, EOLBaseURL, JettyFile}} {
+		if *f.dst, err = get(f.base, f.name); err != nil {
+			return Raw{}, err
+		}
 	}
 	return r, nil
 }
@@ -236,6 +298,8 @@ func Regenerate(dir string) error {
 	for name, data := range map[string][]byte{
 		IdPFile:       raw.IdP,
 		PluginsFile:   raw.Plugins,
+		TomcatFile:    raw.Tomcat,
+		JettyFile:     raw.Jetty,
 		"fetched.txt": []byte(time.Now().UTC().Format("2006-01-02") + "\n"),
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {

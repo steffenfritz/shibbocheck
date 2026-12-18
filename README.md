@@ -18,13 +18,15 @@ Standard library only. Builds for Linux, FreeBSD and Windows.
 
 ```
 shibbocheck local  --idp-home /opt/shibboleth-idp [--tsv out.tsv] [--update]
+                   [--java-home /usr/lib/jvm/java-17-openjdk-amd64] [--container-home /usr/share/tomcat10]
 shibbocheck remote --url https://idp.example.org  [--tsv out.tsv]
 ```
 
 - `local` checks the IdP installation on this machine.
 - `remote` checks the IdP over the network. Only `https` URLs are accepted.
 - `--tsv <file>` also writes all findings to a TSV file. An existing file is overwritten.
-- `--update` (local) fetches current Shibboleth version data before checking. Without it, the data embedded in the binary is used and no network access happens.
+- `--update` (local) fetches current Shibboleth version data and endoflife.date container data before checking. Without it, the data embedded in the binary is used and no network access happens.
+- `--java-home` and `--container-home` (local) name the Java runtime and the Tomcat or Jetty home. Without them, shibbocheck looks in `JAVA_HOME`, `/etc/alternatives/java`, `/usr/lib/jvm/default-java`, `CATALINA_HOME`, `JETTY_HOME`, `/usr/share/tomcat11`, `/usr/share/tomcat10`, `/usr/share/jetty12`, `/opt/tomcat*` and `/opt/jetty*` (not on Windows) and uses the first match.
 
 Run `local` as root or as the user the IdP runs as. Otherwise the private keys cannot be read, and the run ends with exit code 2 instead of silently skipping them.
 
@@ -79,12 +81,21 @@ Key and certificate paths are read from `conf/idp.properties`, the files in `idp
 | LOCAL-LDAP-002 | medium | LDAP server certificate trusted via the Java `cacerts` (`sslConfig = jvmTrust`) |
 | LOCAL-LDAP-003 | medium | `sslConfig = certificateTrust` without an existing `trustCertificates` file |
 | LOCAL-LDAP-004 | high | `disableHostnameVerification="true"` on a data connector in `conf/attribute-resolver*.xml` |
+| LOCAL-RT-001 | high | Java older than 17 |
+| LOCAL-RT-002 | medium | Java release without long-term support (e.g. 22, 23, 24) |
+| LOCAL-RT-003 | high | Tomcat or Jetty release cycle past its end of life |
+| LOCAL-RT-004 | medium | Container does not match the IdP: IdP 5.2+ needs Tomcat 11+ or Jetty 12.1+ (Servlet 6.1); IdP 5.0/5.1 apparently does not run on Tomcat 11 |
+| LOCAL-RT-005 | low | Container older than the newest patch release of its cycle |
+| LOCAL-RT-006 | info | Container installed from an OS package (`/usr/share/…`); not officially supported by Shibboleth, and backported fixes are not visible in the version |
+| LOCAL-RT-007 | info | Java or container not found, or its version or release cycle not evaluated |
 
 Log levels are resolved from `conf/logback.xml` like logback does: it loads only `conf/idp.properties`, so `idp.loglevel.*` set in other property files has no effect on logging.
 
 LOCAL-ACL evaluates `conf/access-control.xml` together with `idp.<flow>.accessPolicy` (defaults as in IdP 5.3.0). It cannot see restrictions in a front-end web server; a policy name that is not defined denies access, as in the IdP.
 
 LOCAL-LDAP reads the `idp.authn.LDAP.*` and `idp.attribute.resolver.LDAP.*` properties (resolver values default to the authentication ones) and runs whenever an LDAP URL is set, even if no login flow uses LDAP. Connection settings written directly into `attribute-resolver.xml` are not evaluated, except `disableHostnameVerification`.
+
+LOCAL-RT reads the Java version from the JDK's `release` file, the Tomcat version from `lib/catalina.jar` and the Jetty version from the name of `lib/jetty-server-<version>.jar`. Java end-of-life dates differ by vendor, so an LTS Java gives no finding. The Java found is not necessarily the one the container starts with; check the finding's path and use `--java-home` if needed.
 
 LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI metadata signing certificate built into shibbocheck (`6E:FE:08:72:…:3A:A1`, valid 2026-01-27 to 2031-01-26, see https://doku.tid.dfn.de/de:metadata). If DFN rotates the certificate before shibbocheck is updated, this rule reports a false positive; compare the fingerprint on the DFN page.
 
@@ -93,7 +104,9 @@ LOCAL-META-005 compares against the SHA-256 fingerprint of the current DFN-AAI m
 The version checks use Shibboleth's own published data, the same files `bin/plugin.sh` uses: `idp-versions.properties` and `plugins.properties` from https://shibboleth.net/downloads/identity-provider/plugins/. The installed IdP version is read from `dist/idp.installed.version` (fallback: `dist/webapp/WEB-INF/lib/idp-core-<version>.jar`), plugin versions from the jar manifests in `dist/plugin-webapp/WEB-INF/lib`.
 
 - A snapshot is embedded in the binary. Every local run prints the source and date of the data used to stderr, e.g. `release data: embedded, fetched 2026-12-16`.
-- `--update` downloads the files over HTTPS (size-limited and validated). If that fails, shibbocheck warns and uses the snapshot.
+The runtime check uses the Tomcat and Jetty release cycles from https://endoflife.date (`tomcat.json`, `eclipse-jetty.json`), embedded and refreshed together with the Shibboleth data.
+
+- `--update` downloads all four files over HTTPS (size-limited and validated). If that fails, shibbocheck warns and uses the snapshot.
 - Maintainers refresh the snapshot with `go generate ./internal/releasedata`. A weekly workflow does this and opens a PR when the data changed; close and reopen that PR to start the required checks.
 
 ## Exit codes

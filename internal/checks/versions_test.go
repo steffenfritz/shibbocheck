@@ -22,6 +22,8 @@ net.shibboleth.idp.supportLevel.4.3.3 = OutOfDate
 net.shibboleth.idp.supportLevel.5.2.3 = OutOfDate
 net.shibboleth.idp.supportLevel.5.3.0 = Current
 `),
+		Tomcat: []byte(`[{"cycle":"10.1","eol":false,"latest":"10.1.63"}]`),
+		Jetty:  []byte(`[{"cycle":"12.1","eol":false,"latest":"12.1.16"}]`),
 		Plugins: []byte(`net.shibboleth.idp.plugin.oidc.op.versions = 4.2.0 4.3.3 4.4.0
 net.shibboleth.idp.plugin.oidc.op.idpVersionMin.4.2.0 = 5.0.0
 net.shibboleth.idp.plugin.oidc.op.idpVersionMax.4.2.0 = 6.0.0

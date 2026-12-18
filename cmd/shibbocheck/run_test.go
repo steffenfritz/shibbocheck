@@ -52,6 +52,8 @@ func TestUsageErrors(t *testing.T) {
 		"local missing home": {"local"},
 		"local not existing": {"local", "--idp-home", filepath.Join(dir, "nope")},
 		"local not a dir":    {"local", "--idp-home", file},
+		"java home missing":  {"local", "--idp-home", dir, "--java-home", filepath.Join(dir, "nope")},
+		"container not dir":  {"local", "--idp-home", dir, "--container-home", file},
 		"remote missing url": {"remote"},
 		"remote http":        {"remote", "--url", "http://idp.example.org"},
 		"remote no host":     {"remote", "--url", "https://"},
@@ -215,16 +217,19 @@ func TestReleaseProvenanceAndUpdateFallback(t *testing.T) {
 func TestUpdateSucceeds(t *testing.T) {
 	withChecks(t, nil, nil)
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, releasedata.IdPFile) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, releasedata.IdPFile):
 			w.Write([]byte("net.shibboleth.idp.versions = 5.3.0\n"))
-			return
+		case strings.HasSuffix(r.URL.Path, ".json"):
+			w.Write([]byte(`[{"cycle":"12.1","eol":false,"latest":"12.1.16"}]`))
+		default:
+			w.Write([]byte("x.versions = 1.0\n"))
 		}
-		w.Write([]byte("x.versions = 1.0\n"))
 	}))
 	defer srv.Close()
-	oldURL, oldClient := releasedata.BaseURL, releaseClient
-	releasedata.BaseURL, releaseClient = srv.URL+"/", srv.Client()
-	defer func() { releasedata.BaseURL, releaseClient = oldURL, oldClient }()
+	oldURL, oldEOL, oldClient := releasedata.BaseURL, releasedata.EOLBaseURL, releaseClient
+	releasedata.BaseURL, releasedata.EOLBaseURL, releaseClient = srv.URL+"/", srv.URL+"/eol/", srv.Client()
+	defer func() { releasedata.BaseURL, releasedata.EOLBaseURL, releaseClient = oldURL, oldEOL, oldClient }()
 
 	_, _, stderr := runArgs("local", "--idp-home", testidp.Home(t, ""), "--update")
 	if !strings.Contains(stderr, "release data: "+srv.URL+"/") || strings.Contains(stderr, "warning") {
@@ -272,5 +277,24 @@ func TestLocalPlainLDAP(t *testing.T) {
 	}
 	if strings.Contains(string(data)+stdout+stderr, "geheim007") {
 		t.Error("bind password leaked into output")
+	}
+}
+
+func TestLocalRuntimeFlags(t *testing.T) {
+	home := testidp.Home(t, "")
+	testidp.DefaultPair(t, home)
+	java := t.TempDir()
+	os.WriteFile(filepath.Join(java, "release"), []byte(`JAVA_VERSION="21.0.5"`+"\n"), 0o644)
+	jetty := t.TempDir()
+	testidp.Write(t, jetty, "lib/jetty-server-12.0.42.jar", nil, 0o644) // IdP 5.3.0 needs Jetty 12.1+
+	out := filepath.Join(t.TempDir(), "out.tsv")
+
+	code, stdout, stderr := runArgs("local", "--idp-home", home, "--java-home", java, "--container-home", jetty, "--tsv", out)
+	if code != 1 {
+		t.Fatalf("exit code %d, want 1\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	data, _ := os.ReadFile(out)
+	if !strings.Contains(string(data), "LOCAL-RT-004\tlocal\tmedium") || strings.Contains(string(data), "Java runtime not checked") {
+		t.Errorf("TSV should contain LOCAL-RT-004 and an evaluated Java:\n%s", data)
 	}
 }

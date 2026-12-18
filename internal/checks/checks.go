@@ -12,8 +12,10 @@ import (
 // Target is the input for all checks; each check uses the field of its mode.
 type Target struct {
 	IdPHome string
-	URL     *url.URL
-	Release *releasedata.Data // nil means the embedded snapshot
+	// JavaHome and ContainerHome override the runtime search; empty means search.
+	JavaHome, ContainerHome string
+	URL                     *url.URL
+	Release                 *releasedata.Data // nil means the embedded snapshot
 }
 
 // Check is one named check. Run returns an error only if the check could not
@@ -25,7 +27,7 @@ type Check struct {
 
 // Local and Remote list the checks per mode, in execution order.
 var (
-	Local  = []Check{Versions, Plugins, Perms, Certs, Logging, Encryption, Metadata, AccessControl, LDAP}
+	Local  = []Check{Versions, Plugins, Perms, Certs, Logging, Encryption, Metadata, AccessControl, LDAP, Runtime}
 	Remote []Check
 )
 

@@ -1,6 +1,6 @@
 name: release-data
 
-# Refreshes the embedded Shibboleth version data and opens a PR when it changed.
+# Refreshes the embedded Shibboleth version and endoflife.date container data and opens a PR when it changed.
 # PRs created with GITHUB_TOKEN do not start other workflows: close and reopen
 # the PR to run the required checks.
 
@@ -27,7 +27,7 @@ jobs:
         run: go generate ./internal/releasedata
       - name: Drop date-only changes
         run: |
-          if git diff --quiet -- internal/releasedata/data/idp-versions.properties internal/releasedata/data/plugins.properties; then
+          if git diff --quiet -- internal/releasedata/data/idp-versions.properties internal/releasedata/data/plugins.properties internal/releasedata/data/tomcat.json internal/releasedata/data/eclipse-jetty.json; then
             git checkout -- internal/releasedata/data/fetched.txt
           fi
       - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
@@ -39,6 +39,6 @@ jobs:
           commit-message: Update embedded Shibboleth release data
           title: Update embedded Shibboleth release data
           body: |
-            Automated refresh of `internal/releasedata/data` from https://shibboleth.net/downloads/identity-provider/plugins/ (`go generate ./internal/releasedata`).
+            Automated refresh of `internal/releasedata/data` from https://shibboleth.net/downloads/identity-provider/plugins/ and https://endoflife.date/api/ (`go generate ./internal/releasedata`).
 
             This PR was created with `GITHUB_TOKEN`, so the required checks do not start on their own. **Close and reopen this PR** to run them.

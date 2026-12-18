@@ -22,6 +22,7 @@ const (
 
 const usage = `Usage:
   shibbocheck local  --idp-home <dir> [--tsv <file>] [--update]
+                     [--java-home <dir>] [--container-home <dir>]
   shibbocheck remote --url <https-url> [--tsv <file>]
 
 Exit codes: 0 no findings above info, 1 findings, 2 tool error.
@@ -49,20 +50,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "local":
 		idpHome := fset.String("idp-home", "", "Shibboleth IdP installation directory")
 		update := fset.Bool("update", false, "fetch current Shibboleth release data before checking")
+		javaHome := fset.String("java-home", "", "Java runtime directory (default: search)")
+		containerHome := fset.String("container-home", "", "Tomcat or Jetty home directory (default: search)")
 		if code, ok := parse(fset, args[1:], stdout, stderr); !ok {
 			return code
 		}
 		if *idpHome == "" {
 			return usageError(stderr, "local: --idp-home is required")
 		}
-		info, err := os.Stat(*idpHome)
-		if err != nil {
-			return usageError(stderr, fmt.Sprintf("local: --idp-home %q: %v", *idpHome, err))
+		for _, d := range []struct{ flag, path string }{{"idp-home", *idpHome}, {"java-home", *javaHome}, {"container-home", *containerHome}} {
+			if d.path == "" {
+				continue
+			}
+			info, err := os.Stat(d.path)
+			if err != nil {
+				return usageError(stderr, fmt.Sprintf("local: --%s %q: %v", d.flag, d.path, err))
+			}
+			if !info.IsDir() {
+				return usageError(stderr, fmt.Sprintf("local: --%s %q is not a directory", d.flag, d.path))
+			}
 		}
-		if !info.IsDir() {
-			return usageError(stderr, fmt.Sprintf("local: --idp-home %q is not a directory", *idpHome))
-		}
-		target.IdPHome = *idpHome
+		target.IdPHome, target.JavaHome, target.ContainerHome = *idpHome, *javaHome, *containerHome
 		target.Release = loadRelease(*update, stderr)
 		list = checks.Local
 	case "remote":

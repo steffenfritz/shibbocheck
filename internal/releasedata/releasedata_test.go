@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,11 @@ func TestEmbedded(t *testing.T) {
 	}
 	if lo, hi := d.PluginRange(oidc, pc); lo == "" || hi == "" {
 		t.Errorf("OIDC OP %s has no IdP range", pc)
+	}
+	for _, p := range []string{"tomcat", "jetty"} {
+		if len(d.EOL[p]) == 0 || d.EOL[p][0].Latest == "" {
+			t.Errorf("embedded %s cycles = %+v", p, d.EOL[p])
+		}
 	}
 }
 
@@ -51,9 +57,9 @@ func serve(t *testing.T, h http.HandlerFunc) *http.Client {
 	t.Helper()
 	srv := httptest.NewTLSServer(h)
 	t.Cleanup(srv.Close)
-	old := BaseURL
-	BaseURL = srv.URL + "/plugins/"
-	t.Cleanup(func() { BaseURL = old })
+	old, oldEOL := BaseURL, EOLBaseURL
+	BaseURL, EOLBaseURL = srv.URL+"/plugins/", srv.URL+"/eol/"
+	t.Cleanup(func() { BaseURL, EOLBaseURL = old, oldEOL })
 	return srv.Client()
 }
 
@@ -61,6 +67,8 @@ func TestFetch(t *testing.T) {
 	good := map[string]string{
 		"/plugins/" + IdPFile:     "net.shibboleth.idp.versions = 5.3.0\nnet.shibboleth.idp.supportLevel.5.3.0 = Current\n",
 		"/plugins/" + PluginsFile: "x.versions = 1.0.0\n",
+		"/eol/" + TomcatFile:      `[{"cycle":"10.1","eol":false,"latest":"10.1.63"},{"cycle":"9.0","eol":"2027-03-31","latest":"9.0.125"}]`,
+		"/eol/" + JettyFile:       `[{"cycle":"12.1","eol":false,"latest":"12.1.16"}]`,
 	}
 	for name, tc := range map[string]struct {
 		handler http.HandlerFunc
@@ -72,6 +80,20 @@ func TestFetch(t *testing.T) {
 			w.Write([]byte(strings.Repeat("#", maxSize+10)))
 		}, "larger than"},
 		"invalid content": {func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>oops</html>")) }, "net.shibboleth.idp.versions"},
+		"EOL server error": {func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/eol/") {
+				w.WriteHeader(500)
+				return
+			}
+			w.Write([]byte(good[r.URL.Path]))
+		}, "tomcat.json: HTTP 500"},
+		"EOL empty array": {func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/eol/"+JettyFile {
+				w.Write([]byte("[]"))
+				return
+			}
+			w.Write([]byte(good[r.URL.Path]))
+		}, "no release cycles"},
 		"redirect to http": {func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "http://example.org/x", http.StatusFound)
 		}, "non-HTTPS"},
@@ -81,6 +103,10 @@ func TestFetch(t *testing.T) {
 			if tc.wantErr == "" {
 				if err != nil || d.IdPCurrent() != "5.3.0" || d.Source == "embedded" {
 					t.Fatalf("got %v, %v", d, err)
+				}
+				want := []Cycle{{"10.1", "", "10.1.63"}, {"9.0", "2027-03-31", "9.0.125"}}
+				if !reflect.DeepEqual(d.EOL["tomcat"], want) || len(d.EOL["jetty"]) != 1 {
+					t.Errorf("EOL = %+v", d.EOL)
 				}
 				return
 			}
@@ -100,20 +126,30 @@ func TestFetchRefusesPlainHTTPBase(t *testing.T) {
 	}
 }
 
-// Regenerate must leave the files untouched when the download fails,
-// and write all three files when it succeeds.
+// Regenerate must leave the files untouched when the download fails.
 func TestRegenerate(t *testing.T) {
 	dir := t.TempDir()
-	for _, n := range []string{IdPFile, PluginsFile, "fetched.txt"} {
+	for _, n := range []string{IdPFile, PluginsFile, TomcatFile, JettyFile, "fetched.txt"} {
 		os.WriteFile(filepath.Join(dir, n), []byte("old"), 0o644)
 	}
 	serve(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) })
 	if err := Regenerate(dir); err == nil {
 		t.Fatal("want error")
 	}
-	for _, n := range []string{IdPFile, PluginsFile, "fetched.txt"} {
+	for _, n := range []string{IdPFile, PluginsFile, TomcatFile, JettyFile, "fetched.txt"} {
 		if b, _ := os.ReadFile(filepath.Join(dir, n)); string(b) != "old" {
 			t.Errorf("%s changed on failure: %q", n, b)
 		}
+	}
+}
+
+func TestParseCycles(t *testing.T) {
+	got, err := parseCycles("x.json", []byte(`[{"cycle":"9","eol":true,"latest":"9.1"},{"cycle":"10","eol":false},{"cycle":"8","eol":"2020-01-01"}]`))
+	want := []Cycle{{"9", "0001-01-01", "9.1"}, {"10", "", ""}, {"8", "2020-01-01", ""}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	if _, err := parseCycles("x.json", []byte(`[{"cycle":"9","eol":3}]`)); err == nil {
+		t.Error("want error for numeric eol")
 	}
 }
