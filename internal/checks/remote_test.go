@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -331,9 +332,16 @@ func TestRemoteMetadata(t *testing.T) {
 			if name == "shared expired" && !strings.Contains(fs[0].Target, "encryption, signing certificate") {
 				t.Errorf("shared certificate target should name both uses: %q", fs[0].Target)
 			}
+			for _, f := range fs {
+				if strings.HasPrefix(f.CheckID, "REMOTE-CERT-") && (!strings.Contains(f.Detail, "idp-metadata.xml") || !certFPRE.MatchString(f.Detail)) {
+					t.Errorf("%s detail lacks source file or fingerprint: %q", f.CheckID, f.Detail)
+				}
+			}
 		})
 	}
 }
+
+var certFPRE = regexp.MustCompile(`SHA-256 ([0-9A-F]{2}:){31}[0-9A-F]{2} `)
 
 func TestRemoteRegistered(t *testing.T) {
 	m := hardened()
