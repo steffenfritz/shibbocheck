@@ -28,6 +28,14 @@ const usage = `Usage:
 Exit codes: 0 no findings above info, 1 findings, 2 tool error.
 `
 
+// help is usage plus the license notice; error output keeps the short usage.
+const help = usage + `
+shibbocheck Copyright (C) 2026 Steffen Fritz
+License AGPL-3.0-or-later <https://www.gnu.org/licenses/agpl-3.0.html>.
+This is free software with ABSOLUTELY NO WARRANTY; you may redistribute and
+modify it under the license terms. Source: https://github.com/steffenfritz/shibbocheck
+`
+
 // run is main without os.Exit, so tests can call it directly.
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -35,7 +43,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, help)
 		return exitClean
 	}
 
@@ -114,7 +122,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 func parse(fset *flag.FlagSet, args []string, stdout, stderr io.Writer) (code int, ok bool) {
 	if err := fset.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprint(stdout, usage)
+			fmt.Fprint(stdout, help)
 			return exitClean, false
 		}
 		return exitError, false // flag package already printed the error and usage

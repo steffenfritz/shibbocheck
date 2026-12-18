@@ -165,3 +165,11 @@ check_id  mode  severity  target  title  detail  reference
 - `mode`: `local` or `remote`
 - `severity`: `info`, `low`, `medium`, `high`, `critical`
 - Tabs, newlines, carriage returns and backslashes inside values are written as `\t`, `\n`, `\r` and `\\`, so every finding stays on one line.
+
+## License
+
+Copyright (C) 2026 Steffen Fritz
+
+shibbocheck is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`AGPL-3.0-or-later`). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
+
+If you distribute a modified version, or let others use it over a network (for example as a scanning service), you must offer them its source code under the same license.

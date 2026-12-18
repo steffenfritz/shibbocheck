@@ -73,6 +73,18 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
+func TestHelpShowsLicense(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"help"}, {"local", "-h"}} {
+		code, stdout, _ := runArgs(args...)
+		if code != 0 || !strings.Contains(stdout, "Usage:") || !strings.Contains(stdout, "AGPL-3.0-or-later") {
+			t.Errorf("%v: code %d, want usage with license notice on stdout: %q", args, code, stdout)
+		}
+	}
+	if _, _, stderr := runArgs("scan"); strings.Contains(stderr, "AGPL") {
+		t.Errorf("error output should keep the short usage: %q", stderr)
+	}
+}
+
 func TestValidRunsWithoutChecks(t *testing.T) {
 	withChecks(t, nil, nil)
 	for _, args := range [][]string{
