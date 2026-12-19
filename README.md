@@ -23,6 +23,8 @@ gpg --verify SHA256SUMS.asc SHA256SUMS                         # must say "Good 
 sha256sum -c --ignore-missing SHA256SUMS                       # macOS: shasum -a 256 -c --ignore-missing SHA256SUMS
 ```
 
+A freshly imported key makes gpg add a warning that it is not certified with a trusted signature. This is expected: the fingerprint comparison above is what establishes trust. What matters is "Good signature" and the fingerprint.
+
 The macOS binary is not notarized by Apple. If you downloaded it with a browser, remove the quarantine flag: `xattr -d com.apple.quarantine shibbocheck`.
 
 The builds are reproducible: `go run ./tools/release <tag> <outdir>` in a clean checkout of the tag, with the Go version from `go.mod`, gives the same `SHA256SUMS`.
