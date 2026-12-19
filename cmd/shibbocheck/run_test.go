@@ -85,6 +85,15 @@ func TestHelpShowsLicense(t *testing.T) {
 	}
 }
 
+func TestVersion(t *testing.T) {
+	for _, arg := range []string{"version", "--version"} {
+		code, stdout, _ := runArgs(arg)
+		if code != 0 || stdout != "shibbocheck (devel)\n" {
+			t.Errorf("%s: code %d, stdout %q", arg, code, stdout)
+		}
+	}
+}
+
 func TestValidRunsWithoutChecks(t *testing.T) {
 	withChecks(t, nil, nil)
 	for _, args := range [][]string{

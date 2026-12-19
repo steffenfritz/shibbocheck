@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime/debug"
 
 	"github.com/steffenfritz/shibbocheck/internal/checks"
 	"github.com/steffenfritz/shibbocheck/internal/finding"
@@ -24,6 +25,7 @@ const usage = `Usage:
   shibbocheck local  --idp-home <dir> [--tsv <file>] [--fetch-data]
                      [--java-home <dir>] [--container-home <dir>]
   shibbocheck remote --url <https-url> [--tsv <file>]
+  shibbocheck version
 
 Exit codes: 0 no findings above info, 1 findings, 2 tool error.
 `
@@ -44,6 +46,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprint(stdout, help)
+		return exitClean
+	}
+	if args[0] == "version" || args[0] == "--version" {
+		fmt.Fprintln(stdout, "shibbocheck", version())
 		return exitClean
 	}
 
@@ -131,6 +137,14 @@ func parse(fset *flag.FlagSet, args []string, stdout, stderr io.Writer) (code in
 		return usageError(stderr, fmt.Sprintf("%s: unexpected argument %q", fset.Name(), fset.Arg(0))), false
 	}
 	return 0, true
+}
+
+// version is the module version go build stamps from the git tag.
+func version() string {
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" {
+		return bi.Main.Version
+	}
+	return "(devel)"
 }
 
 func usageError(stderr io.Writer, msg string) int {
