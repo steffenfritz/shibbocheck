@@ -8,13 +8,33 @@ shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabiliti
 
 > Status: early development. All planned local checks (versions, plugins, permissions, certificates, logging, assertion encryption, metadata, access control, LDAP TLS, Java and servlet container) and remote checks (TLS, HTTP exposure, IdP metadata) are implemented, but not yet tried against a production IdP.
 
+## Download and verify
+
+Each [release](https://github.com/steffenfritz/shibbocheck/releases) has archives for Linux (x86_64), FreeBSD (x86_64), Windows (x86_64) and macOS (Apple silicon), plus `SHA256SUMS` and its signature `SHA256SUMS.asc`. The signature is made with the maintainer's key, which never leaves the maintainer's machine:
+
+```
+Steffen Fritz <steffen@fritz.wtf>
+5804 8EE6 616E AA78 DC32  0A69 68C3 B202 1E2E 1396
+```
+
+```
+curl -sL https://raw.githubusercontent.com/steffenfritz/shibbocheck/main/release-key.asc | gpg --import
+gpg --fingerprint 58048EE6616EAA78DC320A6968C3B2021E2E1396   # compare with the fingerprint above
+gpg --verify SHA256SUMS.asc SHA256SUMS                         # must say "Good signature"
+sha256sum -c --ignore-missing SHA256SUMS                       # macOS: shasum -a 256 -c --ignore-missing SHA256SUMS
+```
+
+The macOS binary is not notarized by Apple. If you downloaded it with a browser, remove the quarantine flag: `xattr -d com.apple.quarantine shibbocheck`.
+
+The builds are reproducible: `go run ./tools/release <tag> <outdir>` in a clean checkout of the tag, with the Go version from `go.mod`, gives the same `SHA256SUMS`.
+
 ## Build
 
 ```
 go build ./cmd/shibbocheck
 ```
 
-Standard library only. Builds for Linux, FreeBSD and Windows.
+Standard library only. Builds for Linux, FreeBSD, macOS and Windows.
 
 ## Usage
 
@@ -22,12 +42,14 @@ Standard library only. Builds for Linux, FreeBSD and Windows.
 shibbocheck local  --idp-home /opt/shibboleth-idp [--tsv out.tsv] [--fetch-data]
                    [--java-home /usr/lib/jvm/java-17-openjdk-amd64] [--container-home /usr/share/tomcat10]
 shibbocheck remote --url https://idp.example.org  [--tsv out.tsv]
+shibbocheck version
 ```
 
 - `local` checks the IdP installation on this machine.
 - `remote` checks the IdP over the network. Only `https` URLs are accepted.
 - `--tsv <file>` also writes all findings to a TSV file. An existing file is overwritten.
 - `--fetch-data` (local) downloads current Shibboleth version data and endoflife.date container data for this run; nothing is stored. Without it, the data embedded in the binary is used and no network access happens.
+- `version` (or `--version`) prints the version the binary was built from, `(devel)` for a plain `go build`.
 - `--java-home` and `--container-home` (local) name the Java runtime and the Tomcat or Jetty home. Without them, shibbocheck looks in `JAVA_HOME`, `/etc/alternatives/java`, `/usr/lib/jvm/default-java`, `CATALINA_HOME`, `JETTY_HOME`, `/usr/share/tomcat11`, `/usr/share/tomcat10`, `/usr/share/jetty12`, `/opt/tomcat*` and `/opt/jetty*` (not on Windows) and uses the first match.
 
 Run `local` as root or as the user the IdP runs as. Otherwise the private keys cannot be read, and the run ends with exit code 2 instead of silently skipping them.
@@ -167,6 +189,14 @@ check_id  mode  severity  target  title  detail  reference
 - `mode`: `local` or `remote`
 - `severity`: `info`, `low`, `medium`, `high`, `critical`
 - Tabs, newlines, carriage returns and backslashes inside values are written as `\t`, `\n`, `\r` and `\\`, so every finding stays on one line.
+
+## Releasing (maintainers)
+
+1. Create and push a signed tag: `git tag -s v1.0.0 -m v1.0.0 && git push origin v1.0.0`.
+2. The `release` workflow tests, builds and creates a **draft** release with the archives and `SHA256SUMS`. GitHub holds no signing key.
+3. Run `scripts/sign-release.sh v1.0.0`. It verifies the tag signature, rebuilds the tag in a temporary worktree with the Go version from `go.mod`, downloads the draft, and signs only if both `SHA256SUMS` are byte-identical. It then uploads `SHA256SUMS.asc` and publishes the release. The key is taken from `SIGNING_KEY` or `git config user.signingkey`.
+
+If the script reports a difference, the release stays a draft. Do not sign it; find out why the builds differ.
 
 ## License
 
