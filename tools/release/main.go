@@ -57,8 +57,8 @@ func release(tag, outdir string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Mkdir(outdir, 0o755); err != nil {
-		return err // must not exist: no stale files in the upload
+	if _, err := os.Stat(outdir); err == nil {
+		return fmt.Errorf("%s already exists", outdir) // no stale files in the upload
 	}
 	tmp, err := os.MkdirTemp("", "shibbocheck-release")
 	if err != nil {
@@ -66,7 +66,15 @@ func release(tag, outdir string) error {
 	}
 	defer os.RemoveAll(tmp)
 
-	sums := map[string][]byte{}
+	// Build and check every target before writing anything: a file in an
+	// outdir inside the checkout would make the next build report +dirty.
+	type built struct {
+		target
+		exe   string
+		data  []byte
+		mtime time.Time
+	}
+	var bins []built
 	for _, t := range targets {
 		exe := "shibbocheck"
 		if t.goos == "windows" {
@@ -84,15 +92,24 @@ func release(tag, outdir string) error {
 		if err != nil {
 			return err
 		}
-		base := fmt.Sprintf("shibbocheck_%s_%s_%s", tag, t.goos, t.goarch)
-		files := []file{{exe, 0o755, data}, {"README.md", 0o644, readme}, {"LICENSE", 0o644, license}}
+		bins = append(bins, built{t, exe, data, mtime})
+	}
+
+	if err := os.Mkdir(outdir, 0o755); err != nil {
+		return err // must not exist: no stale files in the upload
+	}
+	sums := map[string][]byte{}
+	for _, b := range bins {
+		base := fmt.Sprintf("shibbocheck_%s_%s_%s", tag, b.goos, b.goarch)
+		files := []file{{b.exe, 0o755, b.data}, {"README.md", 0o644, readme}, {"LICENSE", 0o644, license}}
 		var archive []byte
+		var err error
 		name := base + ".tar.gz"
-		if t.goos == "windows" {
+		if b.goos == "windows" {
 			name = base + ".zip"
-			archive, err = packZip(base, files, mtime)
+			archive, err = packZip(base, files, b.mtime)
 		} else {
-			archive, err = packTarGz(base, files, mtime)
+			archive, err = packTarGz(base, files, b.mtime)
 		}
 		if err != nil {
 			return err
