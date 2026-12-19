@@ -19,7 +19,7 @@
 
 ## 4. End-to-end
 
-- [ ] 4.1 After merge (with the maintainer's OK): push a signed test tag `v0.1.0-rc.1`, verify the draft has four archives plus `SHA256SUMS` and the CI version check passed, run `scripts/sign-release.sh v0.1.0-rc.1`, verify the signature with the README steps, then delete the test release and tag
+- [x] 4.1 After merge (with the maintainer's OK): push a signed test tag `v0.1.0-rc.1`, verify the draft has four archives plus `SHA256SUMS` and the CI version check passed, run `scripts/sign-release.sh v0.1.0-rc.1`, verify the signature with the README steps, then delete the test release and tag
 
 ## Workflow follow-up
 
