@@ -6,7 +6,6 @@
 
 shibbocheck tests your Shibboleth IdP for configuration errors and vulnerabilities, measured against the DFN-AAI setup.
 
-> Status: early development. All planned local checks (versions, plugins, permissions, certificates, logging, assertion encryption, metadata, access control, LDAP TLS, Java and servlet container) and remote checks (TLS, HTTP exposure, IdP metadata) are implemented, but not yet tried against a production IdP.
 
 ## Build
 
