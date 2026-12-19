@@ -30,7 +30,7 @@ jobs:
       - name: Build archives (fails unless the binaries report the tag)
         run: go run ./tools/release "$GITHUB_REF_NAME" dist
       - name: Create draft release
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" dist/*
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME" dist/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
